@@ -1,0 +1,122 @@
+import { describe, expect, test } from "bun:test";
+import {
+  type PostHogLike,
+  almanacBootstrap,
+  captureClickId,
+  initAlmanac,
+} from "./index";
+
+const CID = "66666666-6666-4666-8666-666666666666";
+
+interface Call {
+  type: string;
+  [key: string]: unknown;
+}
+
+/** A fake posthog-js that records calls and simulates the $identify merge. */
+function fakePosthog(anonId = "anon_random") {
+  const calls: Call[] = [];
+  let distinctId = anonId;
+  const ph: PostHogLike = {
+    register_once(props) {
+      calls.push({ type: "register_once", props });
+    },
+    identify(id, set, setOnce) {
+      // posthog-js uses the CURRENT (anonymous) distinct_id as $anon_distinct_id.
+      calls.push({
+        type: "$identify",
+        distinct_id: id,
+        $anon_distinct_id: distinctId,
+        set,
+        setOnce,
+      });
+      distinctId = id;
+    },
+    capture(event, props) {
+      calls.push({ type: "capture", event, props });
+    },
+    get_distinct_id() {
+      return distinctId;
+    },
+  };
+  return { ph, calls };
+}
+
+describe("captureClickId", () => {
+  test("reads click_id from the destination URL param", () => {
+    expect(
+      captureClickId({ url: `https://example.com/pricing?almanac_cid=${CID}` }),
+    ).toBe(CID);
+  });
+
+  test("reads click_id from the first-party cookie", () => {
+    expect(
+      captureClickId({
+        url: "https://example.com/pricing",
+        cookie: `almanac_cid=${CID}`,
+      }),
+    ).toBe(CID);
+  });
+
+  test("URL beats cookie", () => {
+    const other = "77777777-7777-4777-8777-777777777777";
+    expect(
+      captureClickId({
+        url: `https://example.com/p?almanac_cid=${CID}`,
+        cookie: `almanac_cid=${other}`,
+      }),
+    ).toBe(CID);
+  });
+
+  test("returns null when no valid click_id is present", () => {
+    expect(
+      captureClickId({ url: "https://example.com/p", cookie: "" }),
+    ).toBeNull();
+    expect(
+      captureClickId({ url: "https://example.com/p?almanac_cid=guest" }),
+    ).toBeNull();
+  });
+});
+
+describe("almanacBootstrap", () => {
+  test("sets the anonymous distinct_id to the click_id", () => {
+    expect(almanacBootstrap(CID)).toEqual({
+      distinctID: CID,
+      isIdentifiedID: false,
+    });
+  });
+
+  test("is empty when there is no click_id", () => {
+    expect(almanacBootstrap(null)).toEqual({});
+  });
+});
+
+describe("initAlmanac", () => {
+  test("registers the click_id as a person property", () => {
+    const { ph, calls } = fakePosthog();
+    initAlmanac(ph, { clickId: CID });
+    const reg = calls.find((c) => c.type === "register_once");
+    expect(reg?.props).toEqual({ click_id: CID });
+  });
+
+  test("identify() merges the click into the user (bootstrap path)", () => {
+    // App bootstrapped posthog so the anon id IS the click_id.
+    const { ph, calls } = fakePosthog(CID);
+    const client = initAlmanac(ph, { clickId: CID });
+    expect(client.clickId).toBe(CID);
+
+    client.identify("user_7");
+    const id = calls.find((c) => c.type === "$identify");
+    expect(id?.distinct_id).toBe("user_7");
+    expect(id?.$anon_distinct_id).toBe(CID);
+  });
+
+  test("ignores an invalid click_id but still works", () => {
+    const { ph, calls } = fakePosthog();
+    const client = initAlmanac(ph, { clickId: "not-a-uuid" });
+    expect(client.clickId).toBeNull();
+    expect(calls.find((c) => c.type === "register_once")).toBeUndefined();
+    client.capture("landing_view");
+    expect(calls.find((c) => c.type === "capture")?.event).toBe("landing_view");
+  });
+});
