@@ -236,6 +236,68 @@ describe("handleLinksList", () => {
     expect(launch?.target_host).toBe("example.com");
     expect(launch?.campaign).toBe("spring");
   });
+
+  test("includes lifetime per-link signups + conversions + revenue (the moat join)", async () => {
+    const env = makeEnv();
+    await env.DB.prepare(
+      "INSERT INTO links (short_code, target_url, campaign, channel, created_at, archived) VALUES (?, ?, ?, ?, ?, 0)",
+    )
+      .bind("earner", "https://shop.example.com/buy", null, "folio", NOW)
+      .run();
+    // One click that becomes a signup and a paid conversion.
+    await addClick(env, {
+      short_code: "earner",
+      click_id: "ck_earn",
+      created_at: NOW - 2 * DAY,
+    });
+    await addClick(env, {
+      short_code: "earner",
+      click_id: "ck_browse",
+      created_at: NOW - DAY,
+    });
+    await env.DB.prepare(
+      "INSERT INTO identities (click_id, user_id, surface, identified_at) VALUES (?, ?, ?, ?)",
+    )
+      .bind("ck_earn", "user_1", "web", NOW - DAY)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO conversions (id, click_id, user_id, provider, kind, amount, currency, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        "conv_1",
+        "ck_earn",
+        "user_1",
+        "stripe",
+        "payment",
+        4900,
+        "usd",
+        "paid",
+        NOW - 3600_000,
+      )
+      .run();
+
+    const res = await handleLinksList(
+      new Request("https://go.example.com/api/links?range=7d"),
+      env as never,
+      NOW,
+    );
+    const body = (await res.json()) as {
+      links: Array<{
+        short_code: string;
+        total_clicks: number;
+        signups: number;
+        conversions: number;
+        revenue: number;
+        first_revenue_at: number | null;
+      }>;
+    };
+    const earner = body.links.find((l) => l.short_code === "earner");
+    expect(earner?.total_clicks).toBe(2);
+    expect(earner?.signups).toBe(1);
+    expect(earner?.conversions).toBe(1);
+    expect(earner?.revenue).toBe(4900);
+    expect(earner?.first_revenue_at).toBe(NOW - 3600_000);
+  });
 });
 
 describe("handleBreakdown (Analytics Engine path)", () => {

@@ -280,19 +280,110 @@ export async function handleLinksList(
     for (const r of results) counts.set(r.short_code, num(r.clicks));
   }
 
+  // All-time per-link rollups for the attribution moat (the click→signup→revenue
+  // join, grouped by short_code). Always D1 — signups/conversions live only in the
+  // ledger, never in Analytics Engine. Lets a downstream surface (e.g. Folio) show
+  // *which link earned a paying customer*, not just clicks.
+  const totals = await perLinkRollups(env.DB);
+
   const origin = url.origin;
-  const out = links.map((l) => ({
-    short_code: l.short_code,
-    short_url: `${origin}/${l.short_code}`,
-    target_url: l.target_url,
-    target_host: hostOf(l.target_url),
-    campaign: l.campaign,
-    channel: l.channel,
-    created_at: l.created_at,
-    archived: l.archived,
-    clicks: counts.get(l.short_code) ?? 0,
-  }));
+  const out = links.map((l) => {
+    const roll = totals.get(l.short_code);
+    return {
+      short_code: l.short_code,
+      short_url: `${origin}/${l.short_code}`,
+      target_url: l.target_url,
+      target_host: hostOf(l.target_url),
+      campaign: l.campaign,
+      channel: l.channel,
+      created_at: l.created_at,
+      archived: l.archived,
+      clicks: counts.get(l.short_code) ?? 0,
+      total_clicks: roll?.total_clicks ?? 0,
+      signups: roll?.signups ?? 0,
+      conversions: roll?.conversions ?? 0,
+      revenue: roll?.revenue ?? 0,
+      first_revenue_at: roll?.first_revenue_at ?? null,
+    };
+  });
   return json({ range, links: out });
+}
+
+/** Per-link lifetime rollup row (the click→signup→revenue join). */
+export interface LinkRollup {
+  total_clicks: number;
+  signups: number;
+  conversions: number;
+  /** Sum of paid conversion amounts, in the stored minor units (matches campaigns). */
+  revenue: number;
+  first_revenue_at: number | null;
+}
+
+/**
+ * All-time signups + paid conversions + revenue per short_code, joined through the
+ * clicks ledger. One pass each over identities⋈clicks and conversions⋈clicks.
+ */
+export async function perLinkRollups(
+  db: D1Database,
+): Promise<Map<string, LinkRollup>> {
+  const [clickTotals, signups, conversions] = await Promise.all([
+    db
+      .prepare(
+        "SELECT short_code, COUNT(*) AS n FROM clicks GROUP BY short_code",
+      )
+      .all<{ short_code: string; n: number }>(),
+    db
+      .prepare(
+        `SELECT c.short_code AS short_code, COUNT(DISTINCT idn.user_id) AS n
+         FROM identities idn JOIN clicks c ON idn.click_id = c.click_id
+         WHERE c.short_code IS NOT NULL
+         GROUP BY c.short_code`,
+      )
+      .all<{ short_code: string; n: number }>(),
+    db
+      .prepare(
+        `SELECT c.short_code AS short_code,
+           SUM(CASE WHEN conv.status = 'paid' THEN 1 ELSE 0 END) AS conversions,
+           SUM(CASE WHEN conv.status = 'paid' THEN conv.amount ELSE 0 END) AS revenue,
+           MIN(CASE WHEN conv.status = 'paid' THEN conv.created_at ELSE NULL END) AS first_revenue_at
+         FROM conversions conv JOIN clicks c ON conv.click_id = c.click_id
+         WHERE c.short_code IS NOT NULL
+         GROUP BY c.short_code`,
+      )
+      .all<{
+        short_code: string;
+        conversions: number;
+        revenue: number;
+        first_revenue_at: number | null;
+      }>(),
+  ]);
+
+  const map = new Map<string, LinkRollup>();
+  const ensure = (code: string): LinkRollup => {
+    let row = map.get(code);
+    if (!row) {
+      row = {
+        total_clicks: 0,
+        signups: 0,
+        conversions: 0,
+        revenue: 0,
+        first_revenue_at: null,
+      };
+      map.set(code, row);
+    }
+    return row;
+  };
+  for (const r of clickTotals.results)
+    ensure(r.short_code).total_clicks = num(r.n);
+  for (const r of signups.results) ensure(r.short_code).signups = num(r.n);
+  for (const r of conversions.results) {
+    const row = ensure(r.short_code);
+    row.conversions = num(r.conversions);
+    row.revenue = num(r.revenue);
+    row.first_revenue_at =
+      typeof r.first_revenue_at === "number" ? r.first_revenue_at : null;
+  }
+  return map;
 }
 
 function hostOf(value: string | null): string | null {
