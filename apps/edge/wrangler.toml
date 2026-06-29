@@ -32,3 +32,5 @@ enabled = true
 #   IP_HASH_SALT        — high-entropy random string; REQUIRED to store ip_hash.
 #                         Unset = ip_hash is null (fail-closed); never defaults to a
 #                         guessable constant (a fixed salt makes the hash reversible).
+#   POLAR_WEBHOOK_SECRET — Polar webhook signing secret (whsec_...); REQUIRED for
+#                         POST /api/webhooks/polar (Standard Webhooks HMAC verify).

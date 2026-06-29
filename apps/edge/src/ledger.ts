@@ -5,7 +5,12 @@
  * click_id idempotent; `db.batch()` is used even for a single row so future
  * batching (high-traffic buffering) is a drop-in change, per SPEC §7.
  */
-import type { ClickRow, Surface } from "@almanac/core/runtime";
+import type {
+  ClickRow,
+  ConversionRow,
+  IdentityRow,
+  Surface,
+} from "@almanac/core/runtime";
 
 export interface ClickRowInput {
   clickId: string;
@@ -93,4 +98,108 @@ export async function insertClick(
       row.created_at,
     );
   await db.batch([stmt]);
+}
+
+// --- Conversions + identity stitching (v0.2 payment connectors) -------------
+
+/** Deterministic conversion id so webhook retries are idempotent (INSERT OR IGNORE).
+ * Includes `status` so a paid order and its later refund are distinct ledger rows. */
+export function conversionId(
+  provider: string,
+  providerTxnId: string,
+  status: string,
+): string {
+  return `${provider}:${providerTxnId}:${status}`;
+}
+
+const INSERT_CONVERSION_SQL = `INSERT OR IGNORE INTO conversions (
+  id, click_id, user_id, provider, provider_txn_id, kind, amount, currency, status, created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+/** Insert one conversion row (idempotent on the deterministic id). */
+export async function insertConversion(
+  db: D1Database,
+  row: ConversionRow,
+): Promise<void> {
+  const stmt = db
+    .prepare(INSERT_CONVERSION_SQL)
+    .bind(
+      row.id,
+      row.click_id,
+      row.user_id,
+      row.provider,
+      row.provider_txn_id,
+      row.kind,
+      row.amount,
+      row.currency,
+      row.status,
+      row.created_at,
+    );
+  await db.batch([stmt]);
+}
+
+const INSERT_IDENTITY_SQL = `INSERT INTO identities (
+  click_id, user_id, surface, identified_at
+)
+SELECT ?, ?, ?, ?
+WHERE NOT EXISTS (
+  SELECT 1 FROM identities WHERE click_id = ? AND user_id = ?
+)`;
+
+/** Record a click_id → user_id stitch, skipping an existing identical pair. */
+export async function insertIdentity(
+  db: D1Database,
+  row: IdentityRow,
+): Promise<void> {
+  const stmt = db
+    .prepare(INSERT_IDENTITY_SQL)
+    .bind(
+      row.click_id,
+      row.user_id,
+      row.surface,
+      row.identified_at,
+      row.click_id,
+      row.user_id,
+    );
+  await db.batch([stmt]);
+}
+
+/** True when a click row exists for this click_id (confirms a real join key). */
+export async function clickExists(
+  db: D1Database,
+  clickId: string,
+): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT 1 AS hit FROM clicks WHERE click_id = ? LIMIT 1")
+    .bind(clickId)
+    .first<{ hit: number }>();
+  return row !== null;
+}
+
+/** Most recent user_id stitched to a click_id, or null. */
+export async function userIdForClick(
+  db: D1Database,
+  clickId: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      "SELECT user_id FROM identities WHERE click_id = ? ORDER BY identified_at DESC LIMIT 1",
+    )
+    .bind(clickId)
+    .first<{ user_id: string }>();
+  return row?.user_id ?? null;
+}
+
+/** Most recent click_id stitched to a user_id, or null. */
+export async function clickIdForUser(
+  db: D1Database,
+  userId: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      "SELECT click_id FROM identities WHERE user_id = ? ORDER BY identified_at DESC LIMIT 1",
+    )
+    .bind(userId)
+    .first<{ click_id: string }>();
+  return row?.click_id ?? null;
 }

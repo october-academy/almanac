@@ -6,6 +6,8 @@
  */
 import {
   buildClickEvent,
+  buildIdentifiedEvent,
+  buildIdentifyEvent,
   type EventProperties,
   type PostHogRegion,
   posthogIngestUrl,
@@ -48,6 +50,46 @@ export async function sendClick(
   const body = buildClickEvent({
     apiKey: env.POSTHOG_API_KEY,
     clickId,
+    properties,
+  });
+  await postEvent(env, body);
+}
+
+/**
+ * Fire `$identify { distinct_id: user_id, $anon_distinct_id: click_id }` to merge
+ * the anonymous click person into the user. The connector fires this as a
+ * server-side safety net so a payment stitches click→user even when the in-app
+ * identify never ran. No-op without an API key.
+ */
+export async function sendIdentify(
+  env: PostHogEnv,
+  userId: string,
+  clickId: string,
+): Promise<void> {
+  if (!env.POSTHOG_API_KEY) return;
+  const body = buildIdentifyEvent({
+    apiKey: env.POSTHOG_API_KEY,
+    userId,
+    clickId,
+  });
+  await postEvent(env, body);
+}
+
+/**
+ * Fire an identified event (e.g. `payment` / `refund`) keyed on user_id, attaching
+ * the originating click_id so the conversion is attributable. No-op without a key.
+ */
+export async function sendIdentifiedEvent(
+  env: PostHogEnv,
+  event: string,
+  distinctId: string,
+  properties: EventProperties,
+): Promise<void> {
+  if (!env.POSTHOG_API_KEY) return;
+  const body = buildIdentifiedEvent({
+    apiKey: env.POSTHOG_API_KEY,
+    event,
+    userId: distinctId,
     properties,
   });
   await postEvent(env, body);

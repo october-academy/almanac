@@ -20,6 +20,7 @@ import {
   mintClickId,
   readClickIdFromCookie,
 } from "@almanac/core/runtime";
+import { handleWebhook } from "./connectors";
 import { parseDevice } from "./device";
 import { insertClick, toClickRow } from "./ledger";
 import { captureWorkerException } from "./lib/error-tracking";
@@ -43,6 +44,7 @@ export interface Env {
   API_KEY_PREVIOUS?: string;
   LINK_HOST_ALLOWLIST?: string;
   IP_HASH_SALT?: string;
+  POLAR_WEBHOOK_SECRET?: string;
 }
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 90; // 90 days
@@ -433,6 +435,11 @@ export default {
 
       if (path === "/health" && method === "GET") {
         return jsonResponse({ status: "ok" });
+      }
+
+      const webhookMatch = path.match(/^\/api\/webhooks\/([a-z0-9_-]+)$/);
+      if (webhookMatch?.[1] && method === "POST") {
+        return await handleWebhook(webhookMatch[1], request, env, ctx);
       }
 
       if (path === "/api/links" && method === "POST") {

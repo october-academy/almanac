@@ -16,3 +16,7 @@ API_KEY=dev-local-api-key-change-me
 # random value — a fixed/guessable salt makes the SHA-256 reversible. If unset,
 # ip_hash is written as null (fail-closed) rather than with a weak default.
 IP_HASH_SALT=dev-local-random-salt-change-me
+
+# Polar webhook signing secret (Settings → Webhooks). Standard Webhooks format
+# (whsec_...). Required for POST /api/webhooks/polar; without it the endpoint 500s.
+# POLAR_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
