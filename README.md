@@ -15,7 +15,8 @@ The one decision that makes everything work: **`click_id` (a UUID) is BOTH the D
 
 1. **Edge click (anonymous, personless).** The Worker mints a `click_id`, 302-redirects to the destination (forwarding `gclid`/`fbclid`/`utm_*` and carrying the `click_id`), writes a row to the D1 `clicks` ledger, and fires a **personless** PostHog `click` event (`$process_person_profile: false`) keyed on the `click_id`.
 2. **Signup (merge).** On the landing page, the browser SDK recovers the `click_id` and bootstraps PostHog so the anonymous `distinct_id` **is** the `click_id`. On signup it fires `$identify { distinct_id: user_id, $anon_distinct_id: click_id }` — PostHog merges the anonymous click into the identified user.
-3. **Revenue (v0.2+).** Payment-connector webhooks carry the `click_id` back, joining first revenue to the originating click in D1.
+3. **Revenue (v0.2).** A payment-connector webhook (Polar) carries the `click_id` back in its `metadata`; the rail-agnostic handler verifies it, joins first revenue to the originating click in the D1 `conversions` ledger, and stitches `click → user`. The **First-Harvest receipt** (`GET /api/receipt/{click_id|user_id}`) replays the observed path.
+4. **Native desktop (v0.2).** A directly-distributed `.dmg` has no install referrer, so `almanac-swift` recovers the `click_id` on first launch (download filename + where-from xattr + quarantine DB) and closes the join at in-app `identify` — best-effort, never fingerprinting.
 
 ```
 ad/link ──▶ go.example.com/{code} ──302──▶ landing?almanac_cid=… ──▶ signup ──▶ first revenue
@@ -28,10 +29,13 @@ ad/link ──▶ go.example.com/{code} ──302──▶ landing?almanac_cid=�
 
 ```
 almanac/  (Turborepo + bun)
-  apps/edge        @almanac/edge  — Cloudflare Worker: redirect, click_id, D1 ledger, PostHog
+  apps/edge        @almanac/edge  — Cloudflare Worker: redirect, click_id, D1 ledger,
+                                    PostHog, payment connectors (Polar), First-Harvest receipt
   packages/core    @almanac/core  — event taxonomy + click_id + D1 schema (SSOT)
   packages/web     @almanac/web   — posthog-js wrapper SDK (the browser half of the spine)
   examples/        minimal-signup — proves a click merges into the signed-up user
+  templates/cloudflare-worker     — self-contained Deploy Button export (no workspace:* deps)
+  almanac-swift/   SwiftPM         — login-less macOS/iOS web→native handoff (wraps posthog-ios)
 ```
 
 - **Storage:** Cloudflare **D1** (the ledger, source of truth) + **KV** (hot redirect cache).
@@ -48,7 +52,8 @@ almanac/  (Turborepo + bun)
 | Surface | Determinism |
 |---|---|
 | **Web** (cookie + URL) | deterministic |
-| **macOS `.dmg` / Windows `.exe`** | best-effort (download-wrapper recovery), deterministic once in-app `identify` fires — *v0.2+* |
+| **macOS `.dmg`** (`almanac-swift`) | best-effort (download-wrapper recovery), deterministic once in-app `identify` fires — *v0.2* |
+| **Windows `.exe`** | best-effort (`Zone.Identifier` ADS) — *v1.0* |
 | **Android (Play)** | deterministic (Install Referrer) — *v1.0* |
 | **iOS (App Store)** | **aggregate-only** (SKAdNetwork) — never user-level. *v1.0* |
 
@@ -92,21 +97,44 @@ curl -X POST https://<your-worker>/api/links \
 
 On the landing page, wire up the browser SDK (`@almanac/web`) — see `examples/minimal-signup`.
 
+### Join revenue back (v0.2)
+
+```bash
+# Point your Polar webhook at the Worker and set the signing secret:
+bunx wrangler secret put POLAR_WEBHOOK_SECRET   # whsec_… from Polar → Webhooks
+#   endpoint: https://<your-worker>/api/webhooks/polar
+```
+
+Pass the `click_id` into the Polar checkout `metadata` (the `@almanac/web` SDK and
+`almanac-swift` both expose it). On `order.paid`, the handler verifies the Standard
+Webhooks signature, joins the conversion to the click, and stitches `click → user`.
+Inspect the result:
+
+```bash
+curl https://<your-worker>/api/receipt/<click_id> -H "x-api-key: $API_KEY"
+# → { attributed: true, path: ["click","identify","payment"], first_harvest: {…} }
+```
+
+Deploy your own without the monorepo via the self-contained `templates/cloudflare-worker/`.
+
 ## Develop
 
 ```bash
 bun install
-bun test          # 51 unit + e2e tests across all packages
+bun test          # 80 unit + e2e tests across all TS packages
 bun run typecheck # all workspaces
 bun run lint      # biome
 bun run check:licenses  # MIT-gate (no AGPL runtime dep)
+bun run check:template  # almanac-worker-template stays in sync with source
 bun run verify    # all of the above
+
+cd almanac-swift && swift test   # 22 tests (recovery + $identify builder + facade)
 ```
 
 ## Roadmap
 
-- **v0.1 (this release):** the spine — Worker `click_id` + KV redirect + personless PostHog `click` + D1 ledger + `@almanac/web` signup merge. ✅
-- **v0.2:** Polar connector + `almanac-swift` (login-less macOS handoff) + Deploy Button template + First-Harvest receipt.
+- **v0.1:** the spine — Worker `click_id` + KV redirect + personless PostHog `click` + D1 ledger + `@almanac/web` signup merge. ✅
+- **v0.2 (this release):** Polar connector + rail-agnostic handler + `almanac-swift` (login-less macOS handoff) + Deploy Button template + First-Harvest receipt. ✅
 - **v0.3:** Stripe/Paddle/Toss/RevenueCat connectors + Meta CAPI / Google offline loopback + consent gate.
 - **v1.0:** Android (Play Install Referrer) + iOS SKAN (aggregate) + campaign view + hardening.
 

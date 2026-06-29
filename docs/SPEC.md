@@ -1,7 +1,7 @@
 # Almanac — V1 Full Specification
 
 > **Almanac** — an open-source, self-hostable **indie MMP** (multi-surface attribution).
-> Org: October Academy · License: MIT · Dependencies: **Cloudflare + PostHog only** · Status: **v0.1 (the spine) built** — v0.2+ per the §16 roadmap
+> Org: October Academy · License: MIT · Dependencies: **Cloudflare + PostHog only** · Status: **v0.2 built** (Polar connector + First-Harvest receipt + `almanac-swift` macOS handoff + Deploy Button template) — v0.3+ per the §16 roadmap
 
 Traces the full funnel — **ad → click → landing → app download / web signup → onboarding → first revenue** — across web, desktop (macOS/Windows), iOS, and Android, and answers one question: **"내 첫 유저·첫 매출이 어디서 왔는가."**
 
@@ -199,8 +199,8 @@ almanac/
 
 | Phase | Scope | "Done" |
 |---|---|---|
-| **v0.1 (spine)** | Worker click_id(UUID) + KV redirect + PostHog personless `click` + D1 ledger insert + `@almanac/web` signup `identify` | e2e: click → redirect → D1 row → PostHog event → signup merges click to user |
-| **v0.2 (differentiation)** | Polar connector + `almanac-swift` (login-less macOS handoff: Downloads/quarantine `click_id` recovery on first launch) + `almanac-worker-template` (Deploy Button) + First-Harvest receipt | first paid conversion on macOS joins back to the originating click |
+| **v0.1 (spine)** ✅ | Worker click_id(UUID) + KV redirect + PostHog personless `click` + D1 ledger insert + `@almanac/web` signup `identify` | e2e: click → redirect → D1 row → PostHog event → signup merges click to user |
+| **v0.2 (differentiation)** ✅ | Polar connector + `almanac-swift` (login-less macOS handoff: Downloads/quarantine `click_id` recovery on first launch) + `almanac-worker-template` (Deploy Button) + First-Harvest receipt | first paid conversion on macOS joins back to the originating click |
 | **v0.3** | Stripe/Paddle/Toss/RevenueCat connectors + Meta CAPI / Google offline loopback + consent gate | conversions push to ad platforms; consent enforced |
 | **v1.0 (full)** | `almanac-android` + Play Install Referrer + iOS SKAN (aggregate) + campaign view + production hardening | all surfaces; documented per-surface reliability |
 
