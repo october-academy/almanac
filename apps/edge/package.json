@@ -16,9 +16,9 @@
     "@almanac/core": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250620.0",
-    "@types/bun": "^1.1.14",
-    "typescript": "^5.7.3",
-    "wrangler": "^4.20.0"
+    "@cloudflare/workers-types": "^4.20260629.1",
+    "@types/bun": "^1.3.14",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.105.0"
   }
 }
