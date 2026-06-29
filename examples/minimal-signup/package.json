@@ -1,0 +1,21 @@
+{
+  "name": "@almanac/example-minimal-signup",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Minimal example: an Almanac click merges into the signed-up user.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@almanac/core": "workspace:*",
+    "@almanac/web": "workspace:*",
+    "posthog-js": "^1.130.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.1.14",
+    "typescript": "^5.7.3"
+  }
+}
