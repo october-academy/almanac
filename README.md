@@ -56,7 +56,7 @@ The deterministic join always closes at the in-app/website `identify(user_id)`. 
 
 ## Privacy
 
-The edge redirect happens before any consent UI loads, so at the edge Almanac hashes/truncates the IP, keeps only a coarse country, and **does not send raw IP / `gclid` / `fbclid` to PostHog**. Those live in the first-party D1 row + cookie and only feed enriched events / ad-platform loopback **after** consent (v0.3). See [`docs`](#) and `NOTICE`.
+The edge redirect happens before any consent UI loads, so at the edge Almanac hashes/truncates the IP, keeps only a coarse country, and **does not send raw IP / `gclid` / `fbclid` to PostHog**. Those live in the first-party D1 row + cookie and only feed enriched events / ad-platform loopback **after** consent (v0.3). See the [full spec](./docs/SPEC.md) and `NOTICE`.
 
 ## 5-minute deploy
 
