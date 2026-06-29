@@ -20,3 +20,8 @@ coverage/
 .build/
 .swiftpm/
 Package.resolved
+
+# Gradle / Android (almanac-android satellite)
+.gradle/
+build/
+local.properties
