@@ -148,6 +148,27 @@ final class RecoveryTests: XCTestCase {
     }
 }
 
+final class SKANTests: XCTestCase {
+    func testFineValueBuckets() {
+        let tiers = [10.0, 50.0, 100.0]
+        XCTAssertEqual(SKAN.fineValue(revenueMajor: 0, tiers: tiers), 0)
+        XCTAssertEqual(SKAN.fineValue(revenueMajor: 10, tiers: tiers), 1)
+        XCTAssertEqual(SKAN.fineValue(revenueMajor: 60, tiers: tiers), 2)
+        XCTAssertEqual(SKAN.fineValue(revenueMajor: 100, tiers: tiers), 3)
+    }
+
+    func testFineValueCappedAt63() {
+        let tiers = Array(stride(from: 1.0, through: 100.0, by: 1.0))  // 100 tiers
+        XCTAssertEqual(SKAN.fineValue(revenueMajor: 1000, tiers: tiers), 63)
+    }
+
+    func testCoarseBuckets() {
+        XCTAssertEqual(SKAN.coarse(revenueMajor: 1, low: 5, high: 50), .low)
+        XCTAssertEqual(SKAN.coarse(revenueMajor: 10, low: 5, high: 50), .medium)
+        XCTAssertEqual(SKAN.coarse(revenueMajor: 100, low: 5, high: 50), .high)
+    }
+}
+
 final class IdentifyEventTests: XCTestCase {
     func testPayloadShape() {
         let p = IdentifyEvent.payload(

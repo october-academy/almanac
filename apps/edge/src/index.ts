@@ -20,6 +20,7 @@ import {
   mintClickId,
   readClickIdFromCookie,
 } from "@almanac/core/runtime";
+import { buildCampaignReport } from "./campaigns";
 import { handleWebhook } from "./connectors";
 import { handleConsent } from "./consent";
 import { parseDevice } from "./device";
@@ -418,6 +419,14 @@ async function handleGet(
   return jsonResponse({ shortCode, ...link });
 }
 
+/** Campaign rollups over the ledger (API-key gated, read-only). */
+async function handleCampaigns(request: Request, env: Env): Promise<Response> {
+  const authError = verifyApiKey(request, env);
+  if (authError) return authError;
+  const report = await buildCampaignReport(env.DB);
+  return jsonResponse(report);
+}
+
 /** First-Harvest receipt for a click_id or user_id (API-key gated, read-only). */
 async function handleReceipt(
   id: string,
@@ -482,6 +491,10 @@ export default {
       const linkMatch = path.match(/^\/api\/links\/([a-zA-Z0-9_-]+)$/);
       if (linkMatch?.[1] && method === "GET") {
         return await handleGet(linkMatch[1], request, env);
+      }
+
+      if (path === "/api/campaigns" && method === "GET") {
+        return await handleCampaigns(request, env);
       }
 
       const receiptMatch = path.match(/^\/api\/receipt\/([a-zA-Z0-9_-]+)$/);
