@@ -1,0 +1,19 @@
+name = "almanac-dashboard"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# Serve the built SPA (apps/dashboard) and run the Worker first so /api/* can be
+# proxied with the API key injected before static-asset/SPA-fallback handling.
+[assets]
+directory = "../dashboard/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[vars]
+# The Almanac edge Worker origin that serves /api/* (the shortener domain).
+EDGE_ORIGIN = "https://almanac-edge.example.workers.dev"
+
+# Secret (set via `wrangler secret put API_KEY`):
+#   API_KEY — the Almanac edge API key; injected server-side onto every /api/* call
+#             so it is NEVER shipped to the browser.

@@ -1,0 +1,18 @@
+{
+  "name": "@almanac/dashboard-proxy",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Serves the Almanac dashboard SPA + injects the API key server-side (keeps it out of the browser).",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260629.1",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.105.0"
+  }
+}

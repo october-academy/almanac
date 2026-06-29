@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: MIT */
+@import "tailwindcss";
+
+/* Almanac brand — Dub-benchmarked white-first surface with a violet→pink accent. */
+@theme {
+  --color-brand-violet: #7d3aec;
+  --color-brand-pink: #da2778;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #fafafa;
+  color: #171717;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}

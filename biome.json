@@ -15,7 +15,8 @@
       "!**/.turbo",
       "!**/.omc",
       "!templates/cloudflare-worker",
-      "!**/*.sql"
+      "!**/*.sql",
+      "!**/*.css"
     ]
   },
   "formatter": {
