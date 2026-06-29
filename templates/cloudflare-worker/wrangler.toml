@@ -15,6 +15,12 @@ migrations_dir = "migrations"
 binding = "ALMANAC_KV"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
+# Analytics Engine — rolling click telemetry (the Tinybird analog). Optional:
+# redirects + the D1 fallback work without it; the dashboard stats endpoints use it.
+[[analytics_engine_datasets]]
+binding = "CLICK_AE"
+dataset = "almanac_clicks"
+
 [vars]
 POSTHOG_REGION = "us"
 # LINK_HOST_ALLOWLIST = "example.com,go.example.com"
@@ -32,3 +38,4 @@ enabled = true
 #   PADDLE_WEBHOOK_SECRET — Paddle (Billing v2) notification secret
 #   META_PIXEL_ID / META_CAPI_TOKEN     — Meta CAPI loopback (consent-gated)
 #   GOOGLE_ADS_*                        — Google offline conversions (consent-gated)
+#   CF_ACCOUNT_ID / CF_AE_API_TOKEN     — Analytics Engine SQL query API (dashboard stats)

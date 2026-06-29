@@ -20,6 +20,7 @@ import {
   mintClickId,
   readClickIdFromCookie,
 } from "./almanac-core/runtime";
+import { writeClickDataPoint } from "./ae";
 import { buildCampaignReport } from "./campaigns";
 import { handleWebhook } from "./connectors";
 import { handleConsent } from "./consent";
@@ -37,6 +38,7 @@ import {
 import { sendClick } from "./posthog";
 import { coarseCountry, hashIp } from "./privacy";
 import { buildReceipt } from "./receipt";
+import { handleBreakdown, handleLinksList, handleTimeseries } from "./stats";
 
 export interface Env {
   DB: D1Database;
@@ -60,6 +62,10 @@ export interface Env {
   GOOGLE_ADS_CONVERSION_ACTION_ID?: string;
   GOOGLE_ADS_LOGIN_CUSTOMER_ID?: string;
   GOOGLE_ADS_API_VERSION?: string;
+  // Analytics Engine (Tinybird analog, SPEC §4/§12) — all optional.
+  CLICK_AE?: AnalyticsEngineDataset; // write binding (rolling click telemetry)
+  CF_ACCOUNT_ID?: string; // for the AE SQL query API
+  CF_AE_API_TOKEN?: string; // token scoped to "Account Analytics Read"
 }
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 90; // 90 days
@@ -319,8 +325,33 @@ async function handleRedirect(
       const settled = await Promise.allSettled([
         insertClick(env.DB, row),
         sendClick(env, clickId, posthogProps),
+        // Analytics Engine: the Tinybird-analog rolling click telemetry. Optional
+        // binding — no-op when unbound. PII (clickId/ip/gclid) stays out (SPEC §11).
+        Promise.resolve(
+          env.CLICK_AE
+            ? writeClickDataPoint(env.CLICK_AE, {
+                shortCode,
+                country,
+                deviceType: device.deviceType,
+                browser: device.browser,
+                os: device.os,
+                referrer: referrerHost,
+                dest: destHost,
+                utmSource: inbound("utm_source"),
+                utmMedium: inbound("utm_medium"),
+                utmCampaign: inbound("utm_campaign"),
+                utmContent: inbound("utm_content"),
+                utmTerm: inbound("utm_term"),
+                surface: "web",
+              })
+            : undefined,
+        ),
       ]);
-      const ops = ["d1_click_insert", "posthog_click"] as const;
+      const ops = [
+        "d1_click_insert",
+        "posthog_click",
+        "ae_write_data_point",
+      ] as const;
       settled.forEach((result, i) => {
         if (result.status === "rejected") {
           console.error(`[redirect] ${ops[i]} failed:`, result.reason);
@@ -499,6 +530,11 @@ export default {
       if (path === "/api/links" && method === "DELETE") {
         return await handleDelete(request, env);
       }
+      if (path === "/api/links" && method === "GET") {
+        const authError = verifyApiKey(request, env);
+        if (authError) return authError;
+        return await handleLinksList(request, env);
+      }
 
       const linkMatch = path.match(/^\/api\/links\/([a-zA-Z0-9_-]+)$/);
       if (linkMatch?.[1] && method === "GET") {
@@ -507,6 +543,17 @@ export default {
 
       if (path === "/api/campaigns" && method === "GET") {
         return await handleCampaigns(request, env);
+      }
+
+      if (path === "/api/stats/timeseries" && method === "GET") {
+        const authError = verifyApiKey(request, env);
+        if (authError) return authError;
+        return await handleTimeseries(request, env);
+      }
+      if (path === "/api/stats/breakdown" && method === "GET") {
+        const authError = verifyApiKey(request, env);
+        if (authError) return authError;
+        return await handleBreakdown(request, env);
       }
 
       const receiptMatch = path.match(/^\/api\/receipt\/([a-zA-Z0-9_-]+)$/);

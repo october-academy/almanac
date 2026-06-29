@@ -16,6 +16,13 @@ migrations_dir = "../../packages/core/migrations"
 binding = "ALMANAC_KV"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
+# Analytics Engine — rolling click telemetry (the Tinybird analog, SPEC §4/§12).
+# Optional: redirects + the D1 fallback work without it. Querying needs the two
+# CF_* secrets below (the write binding does not).
+[[analytics_engine_datasets]]
+binding = "CLICK_AE"
+dataset = "almanac_clicks"
+
 [vars]
 POSTHOG_REGION = "us"
 # Comma-separated host suffixes allowed as link destinations (organic/owned channels).
@@ -37,3 +44,5 @@ enabled = true
 #   STRIPE_WEBHOOK_SECRET — Stripe webhook signing secret; for POST /api/webhooks/stripe
 #   META_PIXEL_ID / META_CAPI_TOKEN — Meta CAPI loopback (v0.3, consent-gated)
 #   GOOGLE_ADS_* — Google offline conversion loopback (v0.3, consent-gated)
+#   CF_ACCOUNT_ID — Cloudflare account id, for the Analytics Engine SQL query API
+#   CF_AE_API_TOKEN — API token scoped to "Account Analytics Read" (dashboard stats)
