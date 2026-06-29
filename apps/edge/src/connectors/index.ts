@@ -16,26 +16,33 @@ import {
   clickExists,
   clickIdForUser,
   conversionId,
+  getClickRow,
+  hasAdTrackingConsent,
   insertConversion,
   insertIdentity,
   userIdForClick,
 } from "../ledger";
 import { captureWorkerException } from "../lib/error-tracking";
+import { dispatchLoopback, type LoopbackEnv } from "../loopback";
+import { minorToMajor } from "../loopback/types";
 import { sendIdentifiedEvent, sendIdentify } from "../posthog";
 import { polarConnector } from "./polar";
+import { stripeConnector } from "./stripe";
 import type { ConnectorId, Conversion, PaymentConnector } from "./types";
 
 /** Registry of implemented rails. Others 404 until built (SPEC §8 build order). */
 export const CONNECTORS: Partial<Record<ConnectorId, PaymentConnector>> = {
   polar: polarConnector,
+  stripe: stripeConnector,
 };
 
 /** Env fields the handler needs (a structural subset of the Worker Env). */
-export interface ConnectorEnv {
+export interface ConnectorEnv extends LoopbackEnv {
   DB: D1Database;
   POSTHOG_API_KEY?: string;
   POSTHOG_REGION?: string;
   POLAR_WEBHOOK_SECRET?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
 }
 
 /** The webhook signing secret env var for a rail (e.g. polar → POLAR_WEBHOOK_SECRET). */
@@ -124,6 +131,34 @@ export async function recordConversion(
       });
     }),
   );
+
+  // Ad-platform loopback (SPEC §9) — paid only, gated on landing-page consent, using
+  // the first-party gclid/fbclid from the D1 click row (never re-sent to PostHog).
+  if (conversion.status === "paid" && clickId) {
+    const subject = clickId;
+    ctx.waitUntil(
+      (async () => {
+        if (!(await hasAdTrackingConsent(env.DB, subject))) return;
+        const click = await getClickRow(env.DB, subject);
+        if (!click || (!click.gclid && !click.fbclid)) return;
+        await dispatchLoopback(env, {
+          eventId: `${provider}:${conversion.providerTxnId}`,
+          value: minorToMajor(conversion.amount, conversion.currency),
+          currency: conversion.currency,
+          eventTimeSec: Math.floor(now / 1000),
+          fbclid: click.fbclid,
+          gclid: click.gclid,
+          email: conversion.email ?? null,
+          sourceUrl: click.target_url ?? undefined,
+        });
+      })().catch((err) => {
+        console.error(`[webhook] ${provider} loopback failed:`, err);
+        captureWorkerException(env, ctx, err, {
+          properties: { operation: "webhook_loopback", provider },
+        });
+      }),
+    );
+  }
 
   return { joined, click_id: clickId, user_id: userId };
 }

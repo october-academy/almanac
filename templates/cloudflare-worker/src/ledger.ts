@@ -7,6 +7,7 @@
  */
 import type {
   ClickRow,
+  ConsentLogRow,
   ConversionRow,
   IdentityRow,
   Surface,
@@ -243,4 +244,69 @@ export async function getConversions(
     .bind(clickId)
     .all<ConversionRow>();
   return results;
+}
+
+// --- Consent ledger (GDPR / Korea PIPA, SPEC §11) ---------------------------
+
+const INSERT_CONSENT_SQL = `INSERT INTO consent_logs (
+  id, subject_id, purpose, granted, region, created_at
+) VALUES (?, ?, ?, ?, ?, ?)`;
+
+/** Append a consent decision (the ledger is append-only; latest wins on read). */
+export async function insertConsent(
+  db: D1Database,
+  row: ConsentLogRow,
+): Promise<void> {
+  const stmt = db
+    .prepare(INSERT_CONSENT_SQL)
+    .bind(
+      row.id,
+      row.subject_id,
+      row.purpose,
+      row.granted,
+      row.region,
+      row.created_at,
+    );
+  await db.batch([stmt]);
+}
+
+/**
+ * The latest consent decision for (subject, purpose): true/false, or null when no
+ * decision exists. The most recent row wins so a withdrawal overrides an earlier grant.
+ */
+export async function latestConsent(
+  db: D1Database,
+  subjectId: string,
+  purpose: string,
+): Promise<boolean | null> {
+  const row = await db
+    .prepare(
+      "SELECT granted FROM consent_logs WHERE subject_id = ? AND purpose = ? ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(subjectId, purpose)
+    .first<{ granted: number }>();
+  return row ? row.granted === 1 : null;
+}
+
+/** True when the latest decision granted (purpose). No decision = not granted. */
+export async function hasConsent(
+  db: D1Database,
+  subjectId: string,
+  purpose: string,
+): Promise<boolean> {
+  return (await latestConsent(db, subjectId, purpose)) === true;
+}
+
+/**
+ * Ad-tracking gate (SPEC §9/§11): an explicit `ad_tracking` decision wins; absent
+ * that, fall back to a broad `all` decision; absent both, denied (fail-closed). This
+ * respects an `ad_tracking` withdrawal even if a prior `all` grant exists.
+ */
+export async function hasAdTrackingConsent(
+  db: D1Database,
+  subjectId: string,
+): Promise<boolean> {
+  const ad = await latestConsent(db, subjectId, "ad_tracking");
+  if (ad !== null) return ad;
+  return (await latestConsent(db, subjectId, "all")) === true;
 }

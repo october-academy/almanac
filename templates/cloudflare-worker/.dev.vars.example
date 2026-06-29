@@ -20,3 +20,18 @@ IP_HASH_SALT=dev-local-random-salt-change-me
 # Polar webhook signing secret (Settings → Webhooks). Standard Webhooks format
 # (whsec_...). Required for POST /api/webhooks/polar; without it the endpoint 500s.
 # POLAR_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# Stripe webhook signing secret (whsec_...). Required for POST /api/webhooks/stripe.
+# STRIPE_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# --- Ad-platform loopback (v0.3, SPEC §9) — all optional; each rail no-ops if unset.
+# Fired only on a paid conversion AND with landing-page ad-tracking consent.
+# Meta Conversions API:
+# META_PIXEL_ID=000000000000000
+# META_CAPI_TOKEN=EAAxxxxxxxx
+# Google Ads offline conversions (operator supplies a refreshed OAuth access token):
+# GOOGLE_ADS_CUSTOMER_ID=1234567890
+# GOOGLE_ADS_DEVELOPER_TOKEN=xxxxxxxx
+# GOOGLE_ADS_ACCESS_TOKEN=ya29.xxxxxxxx
+# GOOGLE_ADS_CONVERSION_ACTION_ID=987654321
+# GOOGLE_ADS_LOGIN_CUSTOMER_ID=1234567890

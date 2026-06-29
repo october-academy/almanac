@@ -34,3 +34,6 @@ enabled = true
 #                         guessable constant (a fixed salt makes the hash reversible).
 #   POLAR_WEBHOOK_SECRET — Polar webhook signing secret (whsec_...); REQUIRED for
 #                         POST /api/webhooks/polar (Standard Webhooks HMAC verify).
+#   STRIPE_WEBHOOK_SECRET — Stripe webhook signing secret; for POST /api/webhooks/stripe
+#   META_PIXEL_ID / META_CAPI_TOKEN — Meta CAPI loopback (v0.3, consent-gated)
+#   GOOGLE_ADS_* — Google offline conversion loopback (v0.3, consent-gated)

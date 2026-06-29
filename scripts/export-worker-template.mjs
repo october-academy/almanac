@@ -154,6 +154,9 @@ enabled = true
 #   API_KEY_PREVIOUS      — optional; accept the outgoing key during rotation
 #   IP_HASH_SALT          — high-entropy random string; REQUIRED to store ip_hash
 #   POLAR_WEBHOOK_SECRET  — Polar webhook signing secret (whsec_...)
+#   STRIPE_WEBHOOK_SECRET — Stripe webhook signing secret (whsec_...)
+#   META_PIXEL_ID / META_CAPI_TOKEN     — Meta CAPI loopback (consent-gated)
+#   GOOGLE_ADS_*                        — Google offline conversions (consent-gated)
 `,
   );
 

@@ -21,6 +21,7 @@ import {
   readClickIdFromCookie,
 } from "@almanac/core/runtime";
 import { handleWebhook } from "./connectors";
+import { handleConsent } from "./consent";
 import { parseDevice } from "./device";
 import { insertClick, toClickRow } from "./ledger";
 import { captureWorkerException } from "./lib/error-tracking";
@@ -46,6 +47,17 @@ export interface Env {
   LINK_HOST_ALLOWLIST?: string;
   IP_HASH_SALT?: string;
   POLAR_WEBHOOK_SECRET?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  // Ad-platform loopback (SPEC §9) — all optional; each rail no-ops when unset.
+  META_PIXEL_ID?: string;
+  META_CAPI_TOKEN?: string;
+  META_API_VERSION?: string;
+  GOOGLE_ADS_CUSTOMER_ID?: string;
+  GOOGLE_ADS_DEVELOPER_TOKEN?: string;
+  GOOGLE_ADS_ACCESS_TOKEN?: string;
+  GOOGLE_ADS_CONVERSION_ACTION_ID?: string;
+  GOOGLE_ADS_LOGIN_CUSTOMER_ID?: string;
+  GOOGLE_ADS_API_VERSION?: string;
 }
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 90; // 90 days
@@ -453,6 +465,10 @@ export default {
       const webhookMatch = path.match(/^\/api\/webhooks\/([a-z0-9_-]+)$/);
       if (webhookMatch?.[1] && method === "POST") {
         return await handleWebhook(webhookMatch[1], request, env, ctx);
+      }
+
+      if (path === "/api/consent" && method === "POST") {
+        return await handleConsent(request, env);
       }
 
       if (path === "/api/links" && method === "POST") {
