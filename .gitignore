@@ -12,3 +12,6 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# OMC tooling state (per-machine; never part of the product)
+.omc/
