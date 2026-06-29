@@ -24,6 +24,9 @@ IP_HASH_SALT=dev-local-random-salt-change-me
 # Stripe webhook signing secret (whsec_...). Required for POST /api/webhooks/stripe.
 # STRIPE_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
+# Paddle (Billing v2) notification secret. Required for POST /api/webhooks/paddle.
+# PADDLE_WEBHOOK_SECRET=pdl_ntfset_xxxxxxxxxxxxxxxxxxxxxxxxxx
+
 # --- Ad-platform loopback (v0.3, SPEC §9) — all optional; each rail no-ops if unset.
 # Fired only on a paid conversion AND with landing-page ad-tracking consent.
 # Meta Conversions API:

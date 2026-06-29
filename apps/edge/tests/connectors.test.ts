@@ -290,9 +290,9 @@ describe("webhook handler (rail-agnostic)", () => {
   test("unknown provider → 404", async () => {
     const env = makeEnv({ POLAR_WEBHOOK_SECRET: SECRET });
     const { ctx } = makeCtx();
-    // `paddle` is not yet registered (SPEC §8 build order) → unknown provider.
+    // `revenuecat` is not yet registered (SPEC §8 build order) → unknown provider.
     const res = await worker.fetch(
-      new Request("https://go.example.com/api/webhooks/paddle", {
+      new Request("https://go.example.com/api/webhooks/revenuecat", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "{}",

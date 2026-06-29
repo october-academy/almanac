@@ -15,8 +15,9 @@ The one decision that makes everything work: **`click_id` (a UUID) is BOTH the D
 
 1. **Edge click (anonymous, personless).** The Worker mints a `click_id`, 302-redirects to the destination (forwarding `gclid`/`fbclid`/`utm_*` and carrying the `click_id`), writes a row to the D1 `clicks` ledger, and fires a **personless** PostHog `click` event (`$process_person_profile: false`) keyed on the `click_id`.
 2. **Signup (merge).** On the landing page, the browser SDK recovers the `click_id` and bootstraps PostHog so the anonymous `distinct_id` **is** the `click_id`. On signup it fires `$identify { distinct_id: user_id, $anon_distinct_id: click_id }` — PostHog merges the anonymous click into the identified user.
-3. **Revenue (v0.2).** A payment-connector webhook (Polar) carries the `click_id` back in its `metadata`; the rail-agnostic handler verifies it, joins first revenue to the originating click in the D1 `conversions` ledger, and stitches `click → user`. The **First-Harvest receipt** (`GET /api/receipt/{click_id|user_id}`) replays the observed path.
-4. **Native desktop (v0.2).** A directly-distributed `.dmg` has no install referrer, so `almanac-swift` recovers the `click_id` on first launch (download filename + where-from xattr + quarantine DB) and closes the join at in-app `identify` — best-effort, never fingerprinting.
+3. **Revenue (v0.2/v0.3).** A payment-connector webhook (Polar, Stripe, or Paddle) carries the `click_id` back in its `metadata`; the rail-agnostic handler verifies the signature, joins first revenue to the originating click in the D1 `conversions` ledger, and stitches `click → user`. The **First-Harvest receipt** (`GET /api/receipt/{click_id|user_id}`) replays the observed path.
+4. **Ad loopback (v0.3).** Once the landing page records ad-tracking consent (`POST /api/consent`), a confirmed paid conversion pushes back to **Meta CAPI** (fbclid + hashed PII) and **Google offline** (gclid) so the ad platform learns which click converted — using the first-party identifiers from the D1 click row, never re-sent to PostHog.
+5. **Native desktop (v0.2).** A directly-distributed `.dmg` has no install referrer, so `almanac-swift` recovers the `click_id` on first launch (download filename + where-from xattr + quarantine DB) and closes the join at in-app `identify` — best-effort, never fingerprinting.
 
 ```
 ad/link ──▶ go.example.com/{code} ──302──▶ landing?almanac_cid=… ──▶ signup ──▶ first revenue
@@ -121,7 +122,7 @@ Deploy your own without the monorepo via the self-contained `templates/cloudflar
 
 ```bash
 bun install
-bun test          # 80 unit + e2e tests across all TS packages
+bun test          # 120 unit + e2e tests across all TS packages
 bun run typecheck # all workspaces
 bun run lint      # biome
 bun run check:licenses  # MIT-gate (no AGPL runtime dep)
@@ -134,8 +135,8 @@ cd almanac-swift && swift test   # 22 tests (recovery + $identify builder + faca
 ## Roadmap
 
 - **v0.1:** the spine — Worker `click_id` + KV redirect + personless PostHog `click` + D1 ledger + `@almanac/web` signup merge. ✅
-- **v0.2 (this release):** Polar connector + rail-agnostic handler + `almanac-swift` (login-less macOS handoff) + Deploy Button template + First-Harvest receipt. ✅
-- **v0.3:** Stripe/Paddle/Toss/RevenueCat connectors + Meta CAPI / Google offline loopback + consent gate.
+- **v0.2:** Polar connector + rail-agnostic handler + `almanac-swift` (login-less macOS handoff) + Deploy Button template + First-Harvest receipt. ✅
+- **v0.3 (this release):** Polar + Stripe + Paddle connectors + Meta CAPI / Google offline loopback + consent gate. ✅
 - **v1.0:** Android (Play Install Referrer) + iOS SKAN (aggregate) + campaign view + hardening.
 
 ## License

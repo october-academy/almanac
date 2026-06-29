@@ -48,6 +48,7 @@ export interface Env {
   IP_HASH_SALT?: string;
   POLAR_WEBHOOK_SECRET?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  PADDLE_WEBHOOK_SECRET?: string;
   // Ad-platform loopback (SPEC §9) — all optional; each rail no-ops when unset.
   META_PIXEL_ID?: string;
   META_CAPI_TOKEN?: string;

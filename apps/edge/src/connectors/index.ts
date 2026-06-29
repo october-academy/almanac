@@ -26,6 +26,7 @@ import { captureWorkerException } from "../lib/error-tracking";
 import { dispatchLoopback, type LoopbackEnv } from "../loopback";
 import { minorToMajor } from "../loopback/types";
 import { sendIdentifiedEvent, sendIdentify } from "../posthog";
+import { paddleConnector } from "./paddle";
 import { polarConnector } from "./polar";
 import { stripeConnector } from "./stripe";
 import type { ConnectorId, Conversion, PaymentConnector } from "./types";
@@ -34,6 +35,7 @@ import type { ConnectorId, Conversion, PaymentConnector } from "./types";
 export const CONNECTORS: Partial<Record<ConnectorId, PaymentConnector>> = {
   polar: polarConnector,
   stripe: stripeConnector,
+  paddle: paddleConnector,
 };
 
 /** Env fields the handler needs (a structural subset of the Worker Env). */
@@ -43,6 +45,7 @@ export interface ConnectorEnv extends LoopbackEnv {
   POSTHOG_REGION?: string;
   POLAR_WEBHOOK_SECRET?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  PADDLE_WEBHOOK_SECRET?: string;
 }
 
 /** The webhook signing secret env var for a rail (e.g. polar → POLAR_WEBHOOK_SECRET). */
