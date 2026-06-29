@@ -1,0 +1,22 @@
+# Copy to .dev.vars for `wrangler dev` (gitignored). These are local-only secrets.
+
+# PostHog project API key (phc_...). Without it, click events + logs are skipped.
+POSTHOG_API_KEY=phc_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# Auth for link CRUD endpoints (POST/PUT/DELETE /api/links). Use a long random value.
+API_KEY=dev-local-api-key-change-me
+
+# Optional: accept a previous key during rotation.
+# API_KEY_PREVIOUS=
+
+# Optional: lock destinations to these host suffixes (comma-separated).
+# LINK_HOST_ALLOWLIST=example.com,go.example.com
+
+# Required to store privacy-preserving IP hashes. Must be a long, high-entropy
+# random value — a fixed/guessable salt makes the SHA-256 reversible. If unset,
+# ip_hash is written as null (fail-closed) rather than with a weak default.
+IP_HASH_SALT=dev-local-random-salt-change-me
+
+# Polar webhook signing secret (Settings → Webhooks). Standard Webhooks format
+# (whsec_...). Required for POST /api/webhooks/polar; without it the endpoint 500s.
+# POLAR_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx

@@ -1,0 +1,30 @@
+name = "almanac-edge"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# D1 Ledger — source of truth (clicks, links, identities, conversions, handoff, consent).
+# Run `wrangler d1 create almanac` and paste the id below.
+[[d1_databases]]
+binding = "DB"
+database_name = "almanac"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Hot redirect cache. Run `wrangler kv namespace create ALMANAC_KV` and paste the id.
+[[kv_namespaces]]
+binding = "ALMANAC_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[vars]
+POSTHOG_REGION = "us"
+# LINK_HOST_ALLOWLIST = "example.com,go.example.com"
+
+[observability.logs]
+enabled = true
+
+# Secrets (set via `wrangler secret put <NAME>`):
+#   POSTHOG_API_KEY       — PostHog project API key (enables click + log events)
+#   API_KEY               — bearer/x-api-key for link CRUD endpoints
+#   API_KEY_PREVIOUS      — optional; accept the outgoing key during rotation
+#   IP_HASH_SALT          — high-entropy random string; REQUIRED to store ip_hash
+#   POLAR_WEBHOOK_SECRET  — Polar webhook signing secret (whsec_...)

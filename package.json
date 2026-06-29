@@ -19,7 +19,9 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "check:licenses": "node scripts/check-licenses.mjs",
-    "verify": "bun run check:licenses && bun run lint && bun run typecheck && bun run test"
+    "build:template": "node scripts/export-worker-template.mjs",
+    "check:template": "node scripts/export-worker-template.mjs --check",
+    "verify": "bun run check:licenses && bun run check:template && bun run lint && bun run typecheck && bun run test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.1",
