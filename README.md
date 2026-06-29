@@ -37,6 +37,7 @@ almanac/  (Turborepo + bun)
   examples/        minimal-signup — proves a click merges into the signed-up user
   templates/cloudflare-worker     — self-contained Deploy Button export (no workspace:* deps)
   almanac-swift/   SwiftPM         — login-less macOS/iOS web→native handoff (wraps posthog-ios)
+  almanac-android/ Gradle          — Play Install Referrer → click_id (wraps posthog-android)
 ```
 
 - **Storage:** Cloudflare **D1** (the ledger, source of truth) + **KV** (hot redirect cache).
@@ -54,9 +55,9 @@ almanac/  (Turborepo + bun)
 |---|---|
 | **Web** (cookie + URL) | deterministic |
 | **macOS `.dmg`** (`almanac-swift`) | best-effort (download-wrapper recovery), deterministic once in-app `identify` fires — *v0.2* |
-| **Windows `.exe`** | best-effort (`Zone.Identifier` ADS) — *v1.0* |
-| **Android (Play)** | deterministic (Install Referrer) — *v1.0* |
-| **iOS (App Store)** | **aggregate-only** (SKAdNetwork) — never user-level. *v1.0* |
+| **Android (Play)** (`almanac-android`) | deterministic on Play installs (Install Referrer) — *v1.0* |
+| **iOS (App Store)** (`almanac-swift`) | **aggregate-only** (SKAdNetwork) — never user-level — *v1.0* |
+| **Windows `.exe`** | best-effort (`Zone.Identifier` ADS) — *planned* |
 
 The deterministic join always closes at the in-app/website `identify(user_id)`. Almanac is **login-deterministic only** — never probabilistic fingerprinting.
 
@@ -122,22 +123,23 @@ Deploy your own without the monorepo via the self-contained `templates/cloudflar
 
 ```bash
 bun install
-bun test          # 120 unit + e2e tests across all TS packages
+bun test          # 127 unit + e2e tests across all TS packages
 bun run typecheck # all workspaces
 bun run lint      # biome
 bun run check:licenses  # MIT-gate (no AGPL runtime dep)
 bun run check:template  # almanac-worker-template stays in sync with source
 bun run verify    # all of the above
 
-cd almanac-swift && swift test   # 22 tests (recovery + $identify builder + facade)
+cd almanac-swift && swift test     # 25 tests (recovery + $identify + SKAN + facade)
+cd almanac-android && ./gradlew test  # JVM unit tests (needs the Android toolchain)
 ```
 
 ## Roadmap
 
 - **v0.1:** the spine — Worker `click_id` + KV redirect + personless PostHog `click` + D1 ledger + `@almanac/web` signup merge. ✅
 - **v0.2:** Polar connector + rail-agnostic handler + `almanac-swift` (login-less macOS handoff) + Deploy Button template + First-Harvest receipt. ✅
-- **v0.3 (this release):** Polar + Stripe + Paddle connectors + Meta CAPI / Google offline loopback + consent gate. ✅
-- **v1.0:** Android (Play Install Referrer) + iOS SKAN (aggregate) + campaign view + hardening.
+- **v0.3:** Polar + Stripe + Paddle connectors + Meta CAPI / Google offline loopback + consent gate. ✅
+- **v1.0 (this release):** `almanac-android` (Play Install Referrer) + iOS SKAN (aggregate) + campaign view (`GET /api/campaigns`) + production hardening. ✅
 
 ## License
 

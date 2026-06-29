@@ -1,7 +1,7 @@
 # Almanac — V1 Full Specification
 
 > **Almanac** — an open-source, self-hostable **indie MMP** (multi-surface attribution).
-> Org: October Academy · License: MIT · Dependencies: **Cloudflare + PostHog only** · Status: **v0.3 built** (Polar/Stripe/Paddle connectors + Meta CAPI / Google offline loopback + consent gate, atop the v0.2 macOS handoff + receipt + Deploy Button) — v1.0 per the §16 roadmap
+> Org: October Academy · License: MIT · Dependencies: **Cloudflare + PostHog only** · Status: **v1.0 built** — all surfaces (web, macOS, Android, iOS-aggregate) + Polar/Stripe/Paddle connectors + Meta/Google loopback + consent gate + campaign view; see the §16 roadmap for per-phase done gates
 
 Traces the full funnel — **ad → click → landing → app download / web signup → onboarding → first revenue** — across web, desktop (macOS/Windows), iOS, and Android, and answers one question: **"내 첫 유저·첫 매출이 어디서 왔는가."**
 
@@ -202,7 +202,7 @@ almanac/
 | **v0.1 (spine)** ✅ | Worker click_id(UUID) + KV redirect + PostHog personless `click` + D1 ledger insert + `@almanac/web` signup `identify` | e2e: click → redirect → D1 row → PostHog event → signup merges click to user |
 | **v0.2 (differentiation)** ✅ | Polar connector + `almanac-swift` (login-less macOS handoff: Downloads/quarantine `click_id` recovery on first launch) + `almanac-worker-template` (Deploy Button) + First-Harvest receipt | first paid conversion on macOS joins back to the originating click |
 | **v0.3** ✅ | Stripe + Paddle connectors (Toss/RevenueCat/LS on-demand, same interface) + Meta CAPI / Google offline loopback + consent gate | conversions push to ad platforms; consent enforced |
-| **v1.0 (full)** | `almanac-android` + Play Install Referrer + iOS SKAN (aggregate) + campaign view + production hardening | all surfaces; documented per-surface reliability |
+| **v1.0 (full)** ✅ | `almanac-android` + Play Install Referrer + iOS SKAN (aggregate) + campaign view + production hardening (body-size guard) | all surfaces; documented per-surface reliability |
 
 ## 17. Definition of done (per phase) — acceptance gates
 

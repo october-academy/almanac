@@ -64,6 +64,9 @@ export interface Env {
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 90; // 90 days
 
+/** Max accepted request body for mutation endpoints (DoS guard). */
+const MAX_BODY_BYTES = 64 * 1024;
+
 /** One-time guard so the missing-IP-salt warning isn't logged on every request. */
 let warnedNoIpSalt = false;
 
@@ -458,6 +461,15 @@ export default {
               "Content-Type, x-api-key, Authorization",
           },
         });
+      }
+
+      // Hardening: cap mutation-request bodies (webhooks/consent/links are small).
+      // A declared Content-Length over the limit is rejected before we read it.
+      if (method === "POST" || method === "PUT") {
+        const declared = Number(request.headers.get("content-length") ?? "0");
+        if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+          return jsonResponse({ error: "payload too large" }, 413);
+        }
       }
 
       if (path === "/" && method === "GET") {

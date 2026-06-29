@@ -219,8 +219,10 @@ See \`.dev.vars.example\` for local \`wrangler dev\` config and the full secret 
 
 - \`GET /{shortCode}\` — mint/reuse click_id, 302 redirect, fire personless PostHog \`click\`, insert D1 row
 - \`POST /api/links\` — create a short link (API-key gated, host-allowlisted)
-- \`POST /api/webhooks/polar\` — Polar payment webhook → conversion joined back to the click
+- \`POST /api/webhooks/{polar|stripe|paddle}\` — payment webhook → conversion joined back to the click
+- \`POST /api/consent\` — record landing-page ad-tracking consent (gates the loopback)
 - \`GET /api/receipt/{click_id|user_id}\` — First-Harvest receipt (API-key gated)
+- \`GET /api/campaigns\` — per-campaign rollups: clicks, conversions, revenue (API-key gated)
 
 MIT licensed.
 `,
