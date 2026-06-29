@@ -1,0 +1,24 @@
+{
+  "name": "@almanac/edge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Almanac edge Worker (Trailhead) — click_id mint, KV redirect, personless PostHog click, D1 ledger.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@almanac/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250620.0",
+    "@types/bun": "^1.1.14",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.20.0"
+  }
+}
