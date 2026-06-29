@@ -298,6 +298,29 @@ describe("handleLinksList", () => {
     expect(earner?.revenue).toBe(4900);
     expect(earner?.first_revenue_at).toBe(NOW - 3600_000);
   });
+
+  test("channel filter scopes the inventory to one consumer's links", async () => {
+    const env = makeEnv();
+    for (const [code, channel] of [
+      ["fa", "folio"],
+      ["fb", "folio"],
+      ["nl", "newsletter"],
+    ] as const) {
+      await env.DB.prepare(
+        "INSERT INTO links (short_code, target_url, channel, created_at, archived) VALUES (?, ?, ?, ?, 0)",
+      )
+        .bind(code, "https://example.com/x", channel, NOW)
+        .run();
+    }
+    const res = await handleLinksList(
+      new Request("https://go.example.com/api/links?range=7d&channel=folio"),
+      env as never,
+      NOW,
+    );
+    const body = (await res.json()) as { links: Array<{ short_code: string; channel: string }> };
+    expect(body.links.map((l) => l.short_code).sort()).toEqual(["fa", "fb"]);
+    expect(body.links.every((l) => l.channel === "folio")).toBe(true);
+  });
 });
 
 describe("handleBreakdown (Analytics Engine path)", () => {

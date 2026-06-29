@@ -247,7 +247,7 @@ interface LinkRowLite {
   archived: number;
 }
 
-/** GET /api/links?range=&limit= — link inventory + per-link click totals. */
+/** GET /api/links?range=&limit=&channel= — link inventory + per-link rollups. */
 export async function handleLinksList(
   request: Request,
   env: StatsEnv,
@@ -256,12 +256,20 @@ export async function handleLinksList(
   const url = new URL(request.url);
   const range = parseRange(url.searchParams.get("range"));
   const limit = parseLimit(url.searchParams.get("limit"), 100);
+  // Optional channel scope: a consumer (e.g. Folio, channel="folio") asks for only
+  // its own links, so the LIMIT window covers its links rather than the whole shared
+  // instance — otherwise its older links fall outside the newest-N cutoff and silently
+  // lose stats. Bound param → injection-safe.
+  const channel = url.searchParams.get("channel");
 
-  const { results: links } = await env.DB.prepare(
-    "SELECT short_code, target_url, campaign, channel, created_at, archived FROM links WHERE archived = 0 ORDER BY created_at DESC LIMIT ?",
-  )
-    .bind(limit)
-    .all<LinkRowLite>();
+  const { results: links } = await (channel
+    ? env.DB.prepare(
+        "SELECT short_code, target_url, campaign, channel, created_at, archived FROM links WHERE archived = 0 AND channel = ? ORDER BY created_at DESC LIMIT ?",
+      ).bind(channel, limit)
+    : env.DB.prepare(
+        "SELECT short_code, target_url, campaign, channel, created_at, archived FROM links WHERE archived = 0 ORDER BY created_at DESC LIMIT ?",
+      ).bind(limit)
+  ).all<LinkRowLite>();
 
   // Per-link click counts for the window (AE preferred, else D1).
   const counts = new Map<string, number>();
