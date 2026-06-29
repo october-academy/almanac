@@ -15,3 +15,8 @@ coverage/
 
 # OMC tooling state (per-machine; never part of the product)
 .omc/
+
+# Swift / SwiftPM (almanac-swift satellite)
+.build/
+.swiftpm/
+Package.resolved
