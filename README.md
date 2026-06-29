@@ -1,0 +1,115 @@
+# Almanac
+
+> An open-source, self-hostable **indie MMP** (multi-surface attribution) on **Cloudflare + PostHog only**.
+> Org: October Academy · License: **MIT**
+
+Almanac mints a first-party `click_id` at the edge and joins **ad → click → landing → app download / web signup → onboarding → first revenue** into a Cloudflare **D1 ledger**, using PostHog as the login-based identity backbone (`$identify`) and the funnel layer. It's the OSS, self-hosted, **login-deterministic** alternative to AppsFlyer / Branch / Adjust.
+
+Worldview (October Academy): the academy's **출처 기록부**. A click is an *Entry*, the D1 store is the *Ledger*, a campaign is a *Season*, first revenue is the *First Harvest*.
+
+---
+
+## How it works (the spine)
+
+The one decision that makes everything work: **`click_id` (a UUID) is BOTH the D1 join key AND the PostHog anonymous `distinct_id`.**
+
+1. **Edge click (anonymous, personless).** The Worker mints a `click_id`, 302-redirects to the destination (forwarding `gclid`/`fbclid`/`utm_*` and carrying the `click_id`), writes a row to the D1 `clicks` ledger, and fires a **personless** PostHog `click` event (`$process_person_profile: false`) keyed on the `click_id`.
+2. **Signup (merge).** On the landing page, the browser SDK recovers the `click_id` and bootstraps PostHog so the anonymous `distinct_id` **is** the `click_id`. On signup it fires `$identify { distinct_id: user_id, $anon_distinct_id: click_id }` — PostHog merges the anonymous click into the identified user.
+3. **Revenue (v0.2+).** Payment-connector webhooks carry the `click_id` back, joining first revenue to the originating click in D1.
+
+```
+ad/link ──▶ go.example.com/{code} ──302──▶ landing?almanac_cid=… ──▶ signup ──▶ first revenue
+                 │  mint click_id            │  identify(user)         │  connector webhook
+                 ▼  D1 clicks + PostHog       ▼  $identify merge        ▼  D1 conversions
+            ─────────────────────────── one click_id joins it all ───────────────────────────
+```
+
+## Architecture (Cloudflare + PostHog only)
+
+```
+almanac/  (Turborepo + bun)
+  apps/edge        @almanac/edge  — Cloudflare Worker: redirect, click_id, D1 ledger, PostHog
+  packages/core    @almanac/core  — event taxonomy + click_id + D1 schema (SSOT)
+  packages/web     @almanac/web   — posthog-js wrapper SDK (the browser half of the spine)
+  examples/        minimal-signup — proves a click merges into the signed-up user
+```
+
+- **Storage:** Cloudflare **D1** (the ledger, source of truth) + **KV** (hot redirect cache).
+- **Identity + analytics:** **PostHog** (`$identify` + funnels). Bring your own — Cloud Free or self-host.
+- **No** Supabase, no Tinybird/Redis, no third-party MMP. The bundled Worker has **zero third-party runtime dependencies**.
+
+## Cost (honest)
+
+- **The Cloudflare half is permanently free at indie scale** (~10k clicks/mo is <1% of every Cloudflare free limit). This is the part you self-host.
+- **PostHog** defaults to Cloud Free (1M events/mo) or self-host (~$4–6/mo VPS). **The first cost cliff is PostHog's 1M events/mo** ($0.00005/event after). Almanac keeps joins in D1 and minimizes events per click to stay under it.
+
+## Per-surface reliability (honest)
+
+| Surface | Determinism |
+|---|---|
+| **Web** (cookie + URL) | deterministic |
+| **macOS `.dmg` / Windows `.exe`** | best-effort (download-wrapper recovery), deterministic once in-app `identify` fires — *v0.2+* |
+| **Android (Play)** | deterministic (Install Referrer) — *v1.0* |
+| **iOS (App Store)** | **aggregate-only** (SKAdNetwork) — never user-level. *v1.0* |
+
+The deterministic join always closes at the in-app/website `identify(user_id)`. Almanac is **login-deterministic only** — never probabilistic fingerprinting.
+
+## Privacy
+
+The edge redirect happens before any consent UI loads, so at the edge Almanac hashes/truncates the IP, keeps only a coarse country, and **does not send raw IP / `gclid` / `fbclid` to PostHog**. Those live in the first-party D1 row + cookie and only feed enriched events / ad-platform loopback **after** consent (v0.3). See [`docs`](#) and `NOTICE`.
+
+## 5-minute deploy
+
+```bash
+bun install
+
+# 1) Create the Cloudflare resources and paste the ids into apps/edge/wrangler.toml
+bunx wrangler d1 create almanac
+bunx wrangler kv namespace create ALMANAC_KV
+
+# 2) Apply the D1 schema (migrations live in @almanac/core)
+cd apps/edge
+bunx wrangler d1 migrations apply almanac --remote
+
+# 3) Set secrets
+bunx wrangler secret put POSTHOG_API_KEY   # your PostHog project key
+bunx wrangler secret put API_KEY           # bearer for link CRUD
+
+# 4) Deploy
+bunx wrangler deploy
+```
+
+Then create a link and watch the spine:
+
+```bash
+curl -X POST https://<your-worker>/api/links \
+  -H "x-api-key: $API_KEY" -H "content-type: application/json" \
+  -d '{"shortCode":"launch","targetUrl":"https://your-site.com/pricing"}'
+
+# Visit https://<your-worker>/launch — you get a 302 carrying ?almanac_cid=…,
+# a row appears in D1 `clicks`, and a personless `click` event lands in PostHog.
+```
+
+On the landing page, wire up the browser SDK (`@almanac/web`) — see `examples/minimal-signup`.
+
+## Develop
+
+```bash
+bun install
+bun test          # 51 unit + e2e tests across all packages
+bun run typecheck # all workspaces
+bun run lint      # biome
+bun run check:licenses  # MIT-gate (no AGPL runtime dep)
+bun run verify    # all of the above
+```
+
+## Roadmap
+
+- **v0.1 (this release):** the spine — Worker `click_id` + KV redirect + personless PostHog `click` + D1 ledger + `@almanac/web` signup merge. ✅
+- **v0.2:** Polar connector + `almanac-swift` (login-less macOS handoff) + Deploy Button template + First-Harvest receipt.
+- **v0.3:** Stripe/Paddle/Toss/RevenueCat connectors + Meta CAPI / Google offline loopback + consent gate.
+- **v1.0:** Android (Play Install Referrer) + iOS SKAN (aggregate) + campaign view + hardening.
+
+## License
+
+MIT — see [`LICENSE`](./LICENSE). Third-party attribution (posthog-js, Apache-2.0) in [`NOTICE`](./NOTICE). `ua-parser-js` (AGPL) is intentionally **not** a dependency.
