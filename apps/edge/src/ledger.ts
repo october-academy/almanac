@@ -203,3 +203,44 @@ export async function clickIdForUser(
     .first<{ click_id: string }>();
   return row?.click_id ?? null;
 }
+
+// --- Read helpers for the First-Harvest receipt (SPEC §0 worldview) ----------
+
+/** Fetch a click row by id, or null. */
+export async function getClickRow(
+  db: D1Database,
+  clickId: string,
+): Promise<ClickRow | null> {
+  return await db
+    .prepare("SELECT * FROM clicks WHERE click_id = ?")
+    .bind(clickId)
+    .first<ClickRow>();
+}
+
+/** All identity stitches for a click_id, oldest first. */
+export async function getIdentities(
+  db: D1Database,
+  clickId: string,
+): Promise<IdentityRow[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT * FROM identities WHERE click_id = ? ORDER BY identified_at ASC",
+    )
+    .bind(clickId)
+    .all<IdentityRow>();
+  return results;
+}
+
+/** All conversions for a click_id, oldest first. */
+export async function getConversions(
+  db: D1Database,
+  clickId: string,
+): Promise<ConversionRow[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT * FROM conversions WHERE click_id = ? ORDER BY created_at ASC",
+    )
+    .bind(clickId)
+    .all<ConversionRow>();
+  return results;
+}

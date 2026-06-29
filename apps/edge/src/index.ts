@@ -34,6 +34,7 @@ import {
 } from "./links";
 import { sendClick } from "./posthog";
 import { coarseCountry, hashIp } from "./privacy";
+import { buildReceipt } from "./receipt";
 
 export interface Env {
   DB: D1Database;
@@ -404,6 +405,18 @@ async function handleGet(
   return jsonResponse({ shortCode, ...link });
 }
 
+/** First-Harvest receipt for a click_id or user_id (API-key gated, read-only). */
+async function handleReceipt(
+  id: string,
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const authError = verifyApiKey(request, env);
+  if (authError) return authError;
+  const receipt = await buildReceipt(env.DB, id);
+  return jsonResponse(receipt, receipt.found ? 200 : 404);
+}
+
 export default {
   async fetch(
     request: Request,
@@ -452,6 +465,11 @@ export default {
       const linkMatch = path.match(/^\/api\/links\/([a-zA-Z0-9_-]+)$/);
       if (linkMatch?.[1] && method === "GET") {
         return await handleGet(linkMatch[1], request, env);
+      }
+
+      const receiptMatch = path.match(/^\/api\/receipt\/([a-zA-Z0-9_-]+)$/);
+      if (receiptMatch?.[1] && method === "GET") {
+        return await handleReceipt(receiptMatch[1], request, env);
       }
 
       const codeMatch = path.match(/^\/([a-zA-Z0-9_-]+)$/);
