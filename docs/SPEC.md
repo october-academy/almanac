@@ -49,6 +49,7 @@ Monorepo `almanac` (Turborepo):
   apps/dashboard       @almanac/dashboard — Dub-benchmarked links + analytics SPA (Vite/React, hand-rolled SVG charts)
   apps/dashboard-proxy                    — Workers Static Assets host; injects the API key server-side
   packages/core        @almanac/core      — event taxonomy + click_id + D1 schema (SSOT)
+  packages/contract    @almanac/contract  — explicit HTTP API contract (zod) shared with consumers (Folio)
   packages/web         @almanac/web       — posthog-js wrapper SDK (Marker)
 Satellites (CI-exported / separate repo):
   almanac-worker-template  — Cloudflare Deploy Button (MIT, self-contained)
@@ -65,8 +66,18 @@ in Dub, but native to Cloudflare — no extra service). The Worker exposes read 
 (`/api/stats/timeseries`, `/api/stats/breakdown`, `/api/links`, `/api/campaigns`,
 `/api/receipt`) queried over the AE SQL API (`SUM(_sample_interval)`, never `COUNT`)
 with a **D1 `GROUP BY` fallback** so the dashboard works zero-config. The SPA never
-holds the API key — `apps/dashboard-proxy` injects it server-side. Funnels/retention
-stay in PostHog (Almanac feeds PostHog, it does not rebuild it — §2).
+holds the API key — `apps/dashboard-proxy` injects it server-side behind an admin
+session (`DASHBOARD_TOKEN`; fail-closed when unset). Funnels/retention stay in PostHog
+(Almanac feeds PostHog, it does not rebuild it — §2).
+
+**Consumers + the contract.** Almanac is a backend for other surfaces — notably
+**Folio** (link-in-bio): Folio registers each link via `POST /api/links` (409 =
+idempotent re-register) and reads per-link rollups (`total_clicks`, `signups`,
+`conversions`, `revenue`, `first_revenue_at`) from `GET /api/links`. The wire shape is
+the explicit zod SSOT `@almanac/contract`; the zero-dep Worker validates inbound by
+hand but a conformance test asserts every response satisfies it. Consumers depend on
+the package or vendor the subset (Folio vendors it to stay standalone) — one zod
+definition, both sides.
 
 ## 5. Core mechanism — `click_id` + login-based stitching (VERIFIED)
 

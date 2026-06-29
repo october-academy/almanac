@@ -317,7 +317,9 @@ describe("handleLinksList", () => {
       env as never,
       NOW,
     );
-    const body = (await res.json()) as { links: Array<{ short_code: string; channel: string }> };
+    const body = (await res.json()) as {
+      links: Array<{ short_code: string; channel: string }>;
+    };
     expect(body.links.map((l) => l.short_code).sort()).toEqual(["fa", "fb"]);
     expect(body.links.every((l) => l.channel === "folio")).toBe(true);
   });

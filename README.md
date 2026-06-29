@@ -7,6 +7,14 @@ Almanac mints a first-party `click_id` at the edge and joins **ad → click → 
 
 Worldview (October Academy): the academy's **출처 기록부**. A click is an *Entry*, the D1 store is the *Ledger*, a campaign is a *Season*, first revenue is the *First Harvest*.
 
+## One-click deploy
+
+Deploy the Almanac edge Worker (the attribution backend) to your own Cloudflare account — it provisions the **D1** ledger, the **KV** redirect cache, and the **Analytics Engine** dataset from the bindings, then deploys the self-contained [`templates/cloudflare-worker`](./templates/cloudflare-worker):
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/october-academy/almanac/tree/main/templates/cloudflare-worker)
+
+After it deploys, set the secrets (`wrangler secret put POSTHOG_API_KEY API_KEY IP_HASH_SALT …`) and apply the D1 migrations — see [§ 5-minute deploy](#5-minute-deploy). This same Worker is the backend [**Folio**](https://github.com/october-academy/folio) (the link-in-bio) points `ALMANAC_URL` at.
+
 ---
 
 ## How it works (the spine)
@@ -34,8 +42,9 @@ almanac/  (Turborepo + bun)
                                     PostHog, payment connectors, receipt, stats API
   apps/dashboard   @almanac/dashboard — Dub-benchmarked links + analytics SPA (Vite/React)
   apps/dashboard-proxy               — serves the SPA + injects the API key server-side
-  packages/core    @almanac/core  — event taxonomy + click_id + D1 schema (SSOT)
-  packages/web     @almanac/web   — posthog-js wrapper SDK (the browser half of the spine)
+  packages/core     @almanac/core     — event taxonomy + click_id + D1 schema (SSOT)
+  packages/contract @almanac/contract — the explicit HTTP API contract (zod) consumers share
+  packages/web      @almanac/web      — posthog-js wrapper SDK (the browser half of the spine)
   examples/        minimal-signup — proves a click merges into the signed-up user
   templates/cloudflare-worker     — self-contained Deploy Button export (no workspace:* deps)
   almanac-swift/   SwiftPM         — login-less macOS/iOS web→native handoff (wraps posthog-ios)
@@ -148,11 +157,21 @@ injects the API key on same-origin `/api/*` calls — **the key never reaches th
 browser**. Deploy: `bun --filter @almanac/dashboard build` then `wrangler deploy` the
 proxy (set `EDGE_ORIGIN` + the `API_KEY` secret).
 
+## Use Almanac as a backend (the contract)
+
+Almanac is the attribution backend for other surfaces — notably [**Folio**](https://github.com/october-academy/folio), the link-in-bio that registers every link as an Almanac short link and shows per-link **clicks · signups · conversions · revenue**. The wire contract between Almanac and its consumers is **explicit, in zod**: [`@almanac/contract`](./packages/contract) is the SSOT.
+
+- **Register a link:** `POST /api/links` `{ shortCode, targetUrl, channel?, campaign?, … }` → `{ shortUrl, shortCode }`. A duplicate `shortCode` returns **409** (so a deterministic re-register is idempotent).
+- **Per-link rollup:** `GET /api/links?range=90d` → each row carries `total_clicks`, `signups`, `conversions`, `revenue` (cents), `first_revenue_at` — the click → signup → revenue join, grouped by link.
+- The edge Worker stays zero-dep (it validates inbound by hand), but a conformance test asserts every response satisfies `@almanac/contract`. Consumers either depend on the package or vendor the subset they need (Folio vendors it to stay standalone-deployable); either way both sides share one zod definition.
+
+Point a consumer at your deploy with `ALMANAC_URL` + `ALMANAC_API_KEY` and it joins its clicks to the ledger.
+
 ## Develop
 
 ```bash
 bun install
-bun test          # 143 unit + e2e tests across all TS packages
+bun test          # 160 unit + e2e tests across all TS packages
 bun run typecheck # all workspaces (incl. the dashboard SPA + proxy)
 bun run lint      # biome
 bun run check:licenses  # MIT-gate (no AGPL runtime dep)
