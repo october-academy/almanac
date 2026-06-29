@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { almanacBootstrap, captureClickId, initAlmanac } from "@almanac/web";
 /**
  * Minimal browser integration: the landing page of a product whose ad/link click

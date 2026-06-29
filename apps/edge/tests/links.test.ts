@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: MIT
 import { describe, expect, test } from "bun:test";
 import {
-  type LinkStore,
   createLink,
   deleteLink,
   getLink,
   isAllowedHost,
+  type LinkStore,
   parseAllowlist,
   validateTargetUrl,
 } from "../src/links";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * device.ts — browser / OS / device-type detection WITHOUT ua-parser-js (AGPL).
  *

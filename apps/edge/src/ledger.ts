@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * D1 Ledger writes. The click row is the anchor every later join hangs off of, so
  * it is inserted on every human redirect. `INSERT OR IGNORE` makes the UNIQUE

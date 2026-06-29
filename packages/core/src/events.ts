@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Event taxonomy — the zod source of truth for Almanac's funnel events.
  *

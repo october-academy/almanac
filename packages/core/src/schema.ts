@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * D1 Ledger schema (SSOT) — the source of truth for click → user → conversion joins.
  *

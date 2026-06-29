@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Almanac edge Worker (Trailhead).
  *
@@ -23,12 +24,12 @@ import { parseDevice } from "./device";
 import { insertClick, toClickRow } from "./ledger";
 import { captureWorkerException } from "./lib/error-tracking";
 import {
-  type LinkStore,
   createLink,
   deleteLink,
   getLink,
+  isAllowedHost,
+  type LinkStore,
   parseAllowlist,
-  validateTargetUrl,
 } from "./links";
 import { sendClick } from "./posthog";
 import { coarseCountry, hashIp } from "./privacy";
@@ -45,6 +46,9 @@ export interface Env {
 }
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 90; // 90 days
+
+/** One-time guard so the missing-IP-salt warning isn't logged on every request. */
+let warnedNoIpSalt = false;
 
 const BOT_UA_PATTERNS = [
   /Twitterbot/i,
@@ -69,6 +73,7 @@ function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 }
@@ -203,6 +208,17 @@ async function handleRedirect(
   const link = await getLink(store, shortCode);
   if (!link) return new Response("Not found", { status: 404 });
 
+  // Re-enforce the host allowlist on every redirect, not only at create time, so a
+  // link minted before LINK_HOST_ALLOWLIST was set/tightened can't keep redirecting
+  // to a now-disallowed host (an empty allowlist still means "no restriction").
+  const destHost = hostOf(link.target_url);
+  if (
+    !destHost ||
+    !isAllowedHost(destHost, parseAllowlist(env.LINK_HOST_ALLOWLIST))
+  ) {
+    return new Response("Not found", { status: 404 });
+  }
+
   // Bots: serve OG HTML when available, else a plain redirect; never track.
   if (isBotRequest(request)) {
     if (link.og_title || link.og_description) {
@@ -224,7 +240,6 @@ async function handleRedirect(
   const country = coarseCountry(request.headers);
   const referrerHost = hostOf(request.headers.get("referer"));
   const destination = buildDestination(link.target_url, requestUrl, clickId);
-  const destHost = hostOf(link.target_url);
 
   const inbound = (name: string) => requestUrl.searchParams.get(name);
 
@@ -247,6 +262,12 @@ async function handleRedirect(
 
   ctx.waitUntil(
     (async () => {
+      if (!env.IP_HASH_SALT && !warnedNoIpSalt) {
+        warnedNoIpSalt = true;
+        console.warn(
+          "[almanac] IP_HASH_SALT is unset — ip_hash will be null (fail-closed). Set a high-entropy IP_HASH_SALT secret to store privacy-preserving IP hashes.",
+        );
+      }
       const ipHash = await hashIp(
         request.headers.get("cf-connecting-ip"),
         env.IP_HASH_SALT,
@@ -272,8 +293,22 @@ async function handleRedirect(
         os: device.os,
         deviceType: device.deviceType,
       });
-      await insertClick(env.DB, row);
-      await sendClick(env, clickId, posthogProps);
+      // Decouple the two writes: a D1 failure must not suppress the PostHog
+      // event (and vice versa), and each is reported independently. The D1 row is
+      // the source of truth (SPEC §7), so its failure is surfaced, not masked.
+      const settled = await Promise.allSettled([
+        insertClick(env.DB, row),
+        sendClick(env, clickId, posthogProps),
+      ]);
+      const ops = ["d1_click_insert", "posthog_click"] as const;
+      settled.forEach((result, i) => {
+        if (result.status === "rejected") {
+          console.error(`[redirect] ${ops[i]} failed:`, result.reason);
+          captureWorkerException(env, ctx, result.reason, {
+            properties: { operation: ops[i], short_code: shortCode },
+          });
+        }
+      });
     })().catch((err) => {
       console.error("[redirect] background task failed:", err);
       captureWorkerException(env, ctx, err, {

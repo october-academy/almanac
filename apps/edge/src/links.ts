@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Link store — D1 `links` is the source of truth; KV is a read-through hot cache for
  * the redirect path. The shortener serves organic/owned channels only (ads point at
@@ -165,6 +166,23 @@ export type CreateLinkResult =
   | { ok: true; shortCode: string }
   | { ok: false; error: string; status: number };
 
+/** Max length for stored OG title/description (rendered into bot meta tags). */
+const OG_TEXT_MAX = 300;
+
+/** True for a plain, credential-free http(s) URL — used to vet og_image_url. */
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Create a link in D1 and warm the KV cache. */
 export async function createLink(
   store: LinkStore,
@@ -179,6 +197,27 @@ export async function createLink(
     return {
       ok: false,
       error: validation.error ?? "invalid targetUrl",
+      status: 400,
+    };
+  }
+
+  // OG fields are rendered into bot meta tags, so vet them like any other input:
+  // image must be a plain http(s) URL (no javascript:/data:/internal hosts), and
+  // title/description are length-capped.
+  if (input.ogImageUrl && !isHttpUrl(input.ogImageUrl)) {
+    return {
+      ok: false,
+      error: "ogImageUrl must be an http(s) URL",
+      status: 400,
+    };
+  }
+  if (
+    (input.ogTitle?.length ?? 0) > OG_TEXT_MAX ||
+    (input.ogDescription?.length ?? 0) > OG_TEXT_MAX
+  ) {
+    return {
+      ok: false,
+      error: `OG text too long (max ${OG_TEXT_MAX})`,
       status: 400,
     };
   }

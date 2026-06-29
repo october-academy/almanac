@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Zero-dependency runtime surface of @almanac/core.
  *

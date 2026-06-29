@@ -1,12 +1,13 @@
+// SPDX-License-Identifier: MIT
 /**
  * Edge-side PostHog send. Shapes come from @almanac/core (pure builders); this
  * module only performs the fetch and must be awaited inside ctx.waitUntil() so the
  * Worker doesn't terminate the in-flight request.
  */
 import {
+  buildClickEvent,
   type EventProperties,
   type PostHogRegion,
-  buildClickEvent,
   posthogIngestUrl,
 } from "@almanac/core/runtime";
 

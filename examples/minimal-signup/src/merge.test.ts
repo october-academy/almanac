@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Proof — without any network — that the spine closes: an anonymous click_id minted
  * at the edge merges into the signed-up user on the client. This is the example's
@@ -6,10 +7,10 @@
 import { describe, expect, test } from "bun:test";
 import { buildClickEvent, buildIdentifyEvent } from "@almanac/core/runtime";
 import {
-  type PostHogLike,
   almanacBootstrap,
   captureClickId,
   initAlmanac,
+  type PostHogLike,
 } from "@almanac/web";
 
 describe("minimal signup merge", () => {

@@ -1,33 +1,49 @@
 #!/usr/bin/env node
 /**
- * MIT-gate: fail the build if any *runtime* dependency is copyleft-incompatible
- * with MIT (AGPL/GPL/SSPL), or if a known-AGPL package (ua-parser-js >= 2)
- * appears anywhere in the runtime dependency graph.
- *
- * Zero third-party deps — Node built-ins only — so the gate itself stays clean.
+ * MIT-gate — fail the build if any package in the *resolved* dependency graph is
+ * copyleft-incompatible with MIT (AGPL / GPL / SSPL).
  *
  *   node scripts/check-licenses.mjs
  *
- * Rules:
- *  - devDependencies are ignored (they never ship in a bundle).
- *  - runtime `dependencies` + `peerDependencies` are checked.
- *  - workspace deps (workspace:* / @almanac/*) are skipped (they are this repo).
- *  - Apache-2.0 / BSD / ISC / MIT / 0BSD / Unlicense / CC0 are allowed.
- *  - AGPL / GPL / SSPL (any version) → hard fail.
+ * Design (hardened per review):
+ *  - Walks the FULL installed graph via the bun store (node_modules/.bun/<name@ver>),
+ *    so transitive deps (e.g. posthog-js's subtree) are inspected too — not just the
+ *    direct deps Almanac's own manifests declare.
+ *  - When a package's `license` field is a sentinel ("SEE LICENSE IN ...", UNLICENSED,
+ *    LicenseRef-*, or missing), it READS the LICENSE/COPYING file text and scans it for
+ *    copyleft terms, instead of trusting the self-declared field.
+ *  - Evaluates SPDX OR/AND expressions properly: "MIT OR GPL-2.0" is usable under MIT
+ *    (pass); "MIT AND GPL-2.0" requires GPL compliance (fail).
+ *  - HARD_DENY catches the one spec-named AGPL risk (ua-parser-js) by name regardless
+ *    of its declared license.
+ *
+ * Zero third-party deps — Node built-ins only — so the gate itself stays MIT-clean.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Package names that are AGPL/copyleft and must never be a runtime dep. */
+/** Packages that are AGPL/copyleft and must never appear in the graph, by name. */
 const HARD_DENY = ["ua-parser-js"];
 
-/** License id substrings that fail the gate (case-insensitive). */
-const DENY_LICENSE = [/AGPL/i, /\bGPL\b/i, /GPL-/i, /SSPL/i];
+/** SPDX ids that are safe to depend on. */
+const PERMISSIVE =
+  /^(MIT|MIT-0|ISC|0BSD|BSD-2-Clause|BSD-3-Clause|Apache-2\.0|Unlicense|CC0-1\.0|BlueOak-1\.0\.0|Python-2\.0|Zlib|WTFPL|MPL-2\.0)$/i;
 
-const WORKSPACE_GLOBS = ["packages", "apps", "examples"];
+/** License-text markers that corroborate a permissive license. */
+const PERMISSIVE_TEXT =
+  /(MIT License|Apache License|BSD \d-Clause|ISC License|Mozilla Public License|The Unlicense|CC0 1\.0|Zlib)/i;
+
+/** Strong copyleft incompatible with MIT redistribution (excludes LGPL). */
+function isCopyleft(s) {
+  if (/AGPL/i.test(s) || /SSPL/i.test(s)) return true;
+  if (/GPL/i.test(s) && !/LGPL/i.test(s)) return true;
+  return false;
+}
+
+const SENTINEL = /^(SEE LICENSE|UNLICENSED|LicenseRef|CUSTOM|OTHER)/i;
 
 function readJson(path) {
   try {
@@ -37,100 +53,143 @@ function readJson(path) {
   }
 }
 
-/** All package.json paths: root + each workspace member. */
-function workspaceManifests() {
-  const manifests = [join(ROOT, "package.json")];
-  for (const glob of WORKSPACE_GLOBS) {
-    const dir = join(ROOT, glob);
-    if (!existsSync(dir)) continue;
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const pkg = join(dir, entry.name, "package.json");
-      if (existsSync(pkg)) manifests.push(pkg);
-    }
-  }
-  return manifests;
-}
-
-function isWorkspaceSpec(name, spec) {
-  return (
-    name.startsWith("@almanac/") ||
-    (typeof spec === "string" && spec.startsWith("workspace:"))
-  );
-}
-
-/** Resolve an installed dependency's declared license, if node_modules exists. */
-function resolveLicense(name) {
-  const candidates = [
-    join(ROOT, "node_modules", name, "package.json"),
-    ...WORKSPACE_GLOBS.flatMap((g) =>
-      readdirSync(join(ROOT, g), { withFileTypes: true })
-        .filter((d) => d.isDirectory())
-        .map((d) =>
-          join(ROOT, g, d.name, "node_modules", name, "package.json"),
-        ),
-    ),
-  ];
-  for (const c of candidates) {
-    if (!existsSync(c)) continue;
-    const pkg = readJson(c);
-    if (!pkg) continue;
-    if (typeof pkg.license === "string") return pkg.license;
-    if (pkg.license?.type) return pkg.license.type;
-    if (Array.isArray(pkg.licenses)) {
-      return pkg.licenses.map((l) => l.type).join(" OR ");
-    }
+function licenseField(pkg) {
+  if (!pkg) return null;
+  if (typeof pkg.license === "string") return pkg.license;
+  if (pkg.license?.type) return pkg.license.type;
+  if (Array.isArray(pkg.licenses)) {
+    return pkg.licenses.map((l) => l.type ?? l).join(" OR ");
   }
   return null;
 }
 
-const violations = [];
-const checked = new Set();
+/** "ok" | "deny" | "unknown" for an SPDX expression string. */
+function evalSpdx(expr) {
+  const clean = expr.replace(/[()]/g, " ").trim();
+  if (/\sOR\s/i.test(clean)) {
+    const terms = clean.split(/\sOR\s/i).map((t) => t.trim());
+    if (terms.some((t) => PERMISSIVE.test(t))) return "ok"; // usable under a permissive term
+    if (terms.some(isCopyleft)) return "deny";
+    return "unknown";
+  }
+  if (/\sAND\s/i.test(clean)) {
+    const terms = clean.split(/\sAND\s/i).map((t) => t.trim());
+    if (terms.some(isCopyleft)) return "deny"; // must satisfy every term
+    if (terms.every((t) => PERMISSIVE.test(t))) return "ok";
+    return "unknown";
+  }
+  if (isCopyleft(clean)) return "deny";
+  if (PERMISSIVE.test(clean)) return "ok";
+  return "unknown";
+}
 
-for (const manifestPath of workspaceManifests()) {
-  const pkg = readJson(manifestPath);
-  if (!pkg) continue;
-  const runtimeDeps = {
-    ...(pkg.dependencies ?? {}),
-    ...(pkg.peerDependencies ?? {}),
+const LICENSE_FILES = [
+  "LICENSE",
+  "LICENSE.md",
+  "LICENSE.txt",
+  "LICENCE",
+  "LICENCE.md",
+  "COPYING",
+  "COPYING.md",
+];
+
+/** Scan a package's LICENSE/COPYING text: "deny" | "ok" | "unknown". */
+function scanLicenseText(pkgDir) {
+  for (const name of LICENSE_FILES) {
+    const path = join(pkgDir, name);
+    if (!existsSync(path)) continue;
+    const text = readFileSync(path, "utf8");
+    if (isCopyleft(text)) return "deny";
+    if (PERMISSIVE_TEXT.test(text)) return "ok";
+    return "unknown";
+  }
+  return "unknown";
+}
+
+/** Classify one installed package directory. */
+function classify(pkgDir, pkg) {
+  const field = licenseField(pkg);
+  if (field && !SENTINEL.test(field)) {
+    const verdict = evalSpdx(field);
+    if (verdict !== "unknown") return { verdict, label: field };
+    // Unrecognized SPDX → corroborate against the actual license text.
+    const fromText = scanLicenseText(pkgDir);
+    return { verdict: fromText === "deny" ? "deny" : "unknown", label: field };
+  }
+  // Sentinel or missing field → the field is untrustworthy; read the text.
+  return {
+    verdict: scanLicenseText(pkgDir),
+    label: field ?? "(no license field)",
   };
-  for (const [name, spec] of Object.entries(runtimeDeps)) {
-    if (isWorkspaceSpec(name, spec)) continue;
+}
 
-    if (HARD_DENY.includes(name)) {
-      violations.push(
-        `${name} is on the AGPL hard-deny list (declared in ${rel(manifestPath)}).`,
-      );
-      continue;
-    }
+/** Reconstruct a package name + its dir from a bun-store entry like "@a+b@1.2.3". */
+function parseStoreEntry(entry) {
+  const match = /^(.+)@([^@]+)$/.exec(entry);
+  if (!match) return null;
+  const rawName = match[1];
+  const name = rawName.startsWith("@") ? rawName.replace("+", "/") : rawName;
+  return { name, version: match[2], dir: entry };
+}
 
-    if (checked.has(name)) continue;
-    checked.add(name);
-
-    const license = resolveLicense(name);
-    if (license == null) {
-      // Not installed yet (or no license field) — flag as a warning, not a fail.
-      console.warn(`  ? ${name}: license unknown (not installed?)`);
-      continue;
-    }
-    if (DENY_LICENSE.some((re) => re.test(license))) {
-      violations.push(
-        `${name}: ${license} (copyleft — incompatible with MIT).`,
-      );
-    } else {
-      console.log(`  ✓ ${name}: ${license}`);
-    }
+function* installedPackages() {
+  const store = join(ROOT, "node_modules", ".bun");
+  if (!existsSync(store)) return;
+  for (const entry of readdirSync(store)) {
+    const parsed = parseStoreEntry(entry);
+    if (!parsed || parsed.name.startsWith("@almanac/")) continue;
+    const pkgDir = join(
+      store,
+      entry,
+      "node_modules",
+      ...parsed.name.split("/"),
+    );
+    const pkg = readJson(join(pkgDir, "package.json"));
+    if (!pkg) continue;
+    yield { ...parsed, pkgDir, pkg };
   }
 }
 
-function rel(p) {
-  return p.replace(`${ROOT}/`, "");
+const denied = [];
+const unknown = [];
+let okCount = 0;
+
+const seen = new Set();
+for (const p of installedPackages()) {
+  if (seen.has(p.name)) continue;
+  seen.add(p.name);
+
+  if (HARD_DENY.includes(p.name)) {
+    denied.push(`${p.name}@${p.version}: on the AGPL hard-deny list`);
+    continue;
+  }
+
+  const { verdict, label } = classify(p.pkgDir, p.pkg);
+  if (verdict === "deny") {
+    denied.push(`${p.name}@${p.version}: ${label}`);
+  } else if (verdict === "unknown") {
+    unknown.push(`${p.name}@${p.version}: ${label}`);
+  } else {
+    okCount += 1;
+  }
 }
 
-if (violations.length > 0) {
-  console.error("\n✗ MIT-gate FAILED:");
-  for (const v of violations) console.error(`  - ${v}`);
+console.log(
+  `Checked ${seen.size} resolved package(s) in the dependency graph.`,
+);
+if (unknown.length > 0) {
+  console.warn(
+    `\n  ${unknown.length} with an unrecognized license (manual review):`,
+  );
+  for (const u of unknown) console.warn(`  ? ${u}`);
+}
+
+if (denied.length > 0) {
+  console.error("\n✗ MIT-gate FAILED — copyleft dependency in the graph:");
+  for (const d of denied) console.error(`  - ${d}`);
   process.exit(1);
 }
 
-console.log("\n✓ MIT-gate passed: no AGPL/GPL/SSPL runtime dependency.");
+console.log(
+  `\n✓ MIT-gate passed: ${okCount} permissive, no AGPL/GPL/SSPL in the resolved graph.`,
+);

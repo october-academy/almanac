@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Cloudflare Workers OTLP logger — sends logs to PostHog's Logs HTTP API.
  * Lifted from the Agentic30 url-shortener (MIT, same authors). Uses env bindings

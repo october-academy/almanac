@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * PostHog exception capture for Cloudflare Workers (personless `/i/v0/e/`).
  * Lifted from the Agentic30 url-shortener (MIT, same authors). Redacts secrets and

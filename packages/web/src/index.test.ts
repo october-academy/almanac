@@ -1,9 +1,10 @@
+// SPDX-License-Identifier: MIT
 import { describe, expect, test } from "bun:test";
 import {
-  type PostHogLike,
   almanacBootstrap,
   captureClickId,
   initAlmanac,
+  type PostHogLike,
 } from "./index";
 
 const CID = "66666666-6666-4666-8666-666666666666";
@@ -39,7 +40,14 @@ function fakePosthog(anonId = "anon_random") {
       return distinctId;
     },
   };
-  return { ph, calls };
+  return {
+    ph,
+    calls,
+    /** Simulate posthog.init({ bootstrap }) consuming an almanacBootstrap object. */
+    initBootstrap(bootstrap: { distinctID?: string }) {
+      if (bootstrap.distinctID) distinctId = bootstrap.distinctID;
+    },
+  };
 }
 
 describe("captureClickId", () => {
@@ -99,9 +107,12 @@ describe("initAlmanac", () => {
     expect(reg?.props).toEqual({ click_id: CID });
   });
 
-  test("identify() merges the click into the user (bootstrap path)", () => {
-    // App bootstrapped posthog so the anon id IS the click_id.
-    const { ph, calls } = fakePosthog(CID);
+  test("identify() merges the click into the user when bootstrapped", () => {
+    // Start with an UNRELATED anon id, then simulate posthog.init({ bootstrap })
+    // consuming almanacBootstrap(clickId) — that step is what makes the merge real,
+    // so the assertion is not just echoing a pre-seeded value.
+    const { ph, calls, initBootstrap } = fakePosthog();
+    initBootstrap(almanacBootstrap(CID));
     const client = initAlmanac(ph, { clickId: CID });
     expect(client.clickId).toBe(CID);
 
@@ -109,6 +120,27 @@ describe("initAlmanac", () => {
     const id = calls.find((c) => c.type === "$identify");
     expect(id?.distinct_id).toBe("user_7");
     expect(id?.$anon_distinct_id).toBe(CID);
+  });
+
+  test("warns (and the merge would miss) when posthog was NOT bootstrapped", () => {
+    const warnings: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.join(" "));
+    };
+    try {
+      // No bootstrap: the anonymous id stays unrelated to the click_id.
+      const { ph, calls } = fakePosthog("anon_random");
+      const client = initAlmanac(ph, { clickId: CID });
+      client.identify("user_7");
+      const id = calls.find((c) => c.type === "$identify");
+      // The merge keys on the WRONG anonymous person — the footgun this guards.
+      expect(id?.$anon_distinct_id).toBe("anon_random");
+      expect(id?.$anon_distinct_id).not.toBe(CID);
+      expect(warnings.some((w) => w.includes("not the click_id"))).toBe(true);
+    } finally {
+      console.warn = originalWarn;
+    }
   });
 
   test("ignores an invalid click_id but still works", () => {

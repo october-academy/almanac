@@ -11,3 +11,8 @@ API_KEY=dev-local-api-key-change-me
 
 # Optional: lock destinations to these host suffixes (comma-separated).
 # LINK_HOST_ALLOWLIST=example.com,go.example.com
+
+# Required to store privacy-preserving IP hashes. Must be a long, high-entropy
+# random value — a fixed/guessable salt makes the SHA-256 reversible. If unset,
+# ip_hash is written as null (fail-closed) rather than with a weak default.
+IP_HASH_SALT=dev-local-random-salt-change-me

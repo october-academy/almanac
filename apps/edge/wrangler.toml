@@ -29,3 +29,6 @@ enabled = true
 #   POSTHOG_API_KEY     — PostHog project API key (enables click + log events)
 #   API_KEY             — bearer/x-api-key for link CRUD endpoints
 #   API_KEY_PREVIOUS    — optional; accept the outgoing key during a rotation window
+#   IP_HASH_SALT        — high-entropy random string; REQUIRED to store ip_hash.
+#                         Unset = ip_hash is null (fail-closed); never defaults to a
+#                         guessable constant (a fixed salt makes the hash reversible).

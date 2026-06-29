@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * PostHog capture payload builders — pure, zod-free, bundle-safe for the Worker.
  *

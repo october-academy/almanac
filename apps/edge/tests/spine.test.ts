@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * The v0.1 spine, end-to-end:
  *   click → 302 redirect → D1 click row → personless PostHog `click` → signup
@@ -10,7 +11,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildIdentifyEvent, readClickIdFromUrl } from "@almanac/core/runtime";
 import worker from "../src/index";
-import { type LinkStore, createLink } from "../src/links";
+import { createLink, type LinkStore } from "../src/links";
 import { captureFetch, makeCtx, makeEnv } from "./helpers";
 
 const CHROME =
@@ -267,5 +268,128 @@ describe("attribution spine", () => {
       ctx as never,
     );
     expect(ok.status).toBe(201);
+  });
+
+  test("a poisoned/blocked cookie is discarded and a fresh click_id is minted", async () => {
+    const env = makeEnv();
+    await seed(env);
+    const fetchCap = captureFetch();
+    const { ctx, settle } = makeCtx();
+
+    const res = await worker.fetch(
+      new Request("https://go.example.com/launch", {
+        headers: { "user-agent": CHROME, cookie: "almanac_cid=guest" },
+      }),
+      env as never,
+      ctx as never,
+    );
+    const clickId = new URL(
+      res.headers.get("location") as string,
+    ).searchParams.get("almanac_cid") as string;
+    // The PostHog-blocked value "guest" must never become the id.
+    expect(clickId).not.toBe("guest");
+    expect(clickId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+
+    await settle();
+    const row = env.DB._db.query("SELECT click_id FROM clicks").get() as {
+      click_id: string;
+    };
+    expect(row.click_id).toBe(clickId);
+    const click = fetchCap.posthogEvents().find((e) => e.event === "click");
+    expect(click?.distinct_id).toBe(clickId);
+    expect(click?.distinct_id).not.toBe("guest");
+    fetchCap.restore();
+  });
+
+  test("redirect re-enforces the host allowlist after it is tightened", async () => {
+    const env = makeEnv({ LINK_HOST_ALLOWLIST: "trusted.com" });
+    // Link to example.com was created earlier (allowed); operator later tightened
+    // the allowlist to exclude it — the redirect must now 404.
+    const store: LinkStore = {
+      DB: env.DB as never,
+      ALMANAC_KV: env.ALMANAC_KV as never,
+    };
+    await createLink(store, {
+      shortCode: "old",
+      targetUrl: "https://example.com/pricing",
+    });
+    const { ctx } = makeCtx();
+    const res = await worker.fetch(
+      new Request("https://go.example.com/old", {
+        headers: { "user-agent": CHROME },
+      }),
+      env as never,
+      ctx as never,
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test("ip_hash is null when IP_HASH_SALT is unset (fail-closed)", async () => {
+    const env = makeEnv({ IP_HASH_SALT: undefined });
+    await seed(env);
+    const fetchCap = captureFetch();
+    const { ctx, settle } = makeCtx();
+    const res = await worker.fetch(
+      new Request("https://go.example.com/launch", {
+        headers: { "user-agent": CHROME, "cf-connecting-ip": "1.2.3.4" },
+      }),
+      env as never,
+      ctx as never,
+    );
+    const clickId = new URL(
+      res.headers.get("location") as string,
+    ).searchParams.get("almanac_cid") as string;
+    await settle();
+    fetchCap.restore();
+    const row = env.DB._db
+      .query("SELECT ip_hash FROM clicks WHERE click_id = ?")
+      .get(clickId) as { ip_hash: string | null };
+    expect(row.ip_hash).toBeNull();
+  });
+
+  test("a D1 write failure still returns the 302 and is reported, not swallowed", async () => {
+    const env = makeEnv();
+    await seed(env); // warms the KV cache so getLink won't touch D1
+    const fetchCap = captureFetch();
+    const { ctx, settle } = makeCtx();
+
+    // Swap in a DB whose batch (the click insert) always throws.
+    const realDb = env.DB._db;
+    env.DB = {
+      prepare() {
+        return {
+          bind() {
+            return this;
+          },
+          first: async () => null,
+          all: async () => ({ results: [] }),
+          run: async () => {
+            throw new Error("d1 down");
+          },
+        };
+      },
+      batch: async () => {
+        throw new Error("d1 down");
+      },
+      _db: realDb,
+    } as never;
+
+    const res = await worker.fetch(
+      new Request("https://go.example.com/launch", {
+        headers: { "user-agent": CHROME },
+      }),
+      env as never,
+      ctx as never,
+    );
+    // The user's redirect is unaffected by the background write failure.
+    expect(res.status).toBe(302);
+
+    await settle();
+    // The D1 failure is surfaced to error-tracking ($exception), not swallowed.
+    const events = fetchCap.posthogEvents();
+    expect(events.some((e) => e.event === "$exception")).toBe(true);
+    fetchCap.restore();
   });
 });

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * click_id — the single decision that makes Almanac work.
  *

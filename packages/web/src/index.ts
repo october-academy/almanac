@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * @almanac/web (Marker) — the browser half of the spine.
  *
@@ -114,6 +115,17 @@ export function initAlmanac(
     clickId,
     getClickId: () => clickId,
     identify(userId, props) {
+      // If the host app forgot to bootstrap posthog with the click_id, its anon
+      // distinct_id won't be the click_id and the merge silently keys on the
+      // wrong anonymous person. Warn loudly so the footgun is visible.
+      if (clickId && typeof posthog.get_distinct_id === "function") {
+        const current = posthog.get_distinct_id();
+        if (current !== clickId) {
+          console.warn(
+            `[almanac] posthog's anonymous distinct_id (${current}) is not the click_id (${clickId}); the click→user merge may not occur. Initialize posthog with bootstrap: almanacBootstrap(captureClickId()).`,
+          );
+        }
+      }
       posthog.identify(userId, props);
     },
     capture(event, props) {

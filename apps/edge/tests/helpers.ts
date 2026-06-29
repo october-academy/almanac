@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Test doubles for the Worker runtime: a bun:sqlite-backed D1, an in-memory KV, an
  * ExecutionContext that lets tests await `waitUntil` work, and a fetch capture for
@@ -151,6 +152,7 @@ export function makeEnv(overrides: Record<string, unknown> = {}) {
     POSTHOG_API_KEY: "phc_test",
     POSTHOG_REGION: "us",
     API_KEY: "test-secret-key",
+    IP_HASH_SALT: "test-salt",
     ...overrides,
   };
 }

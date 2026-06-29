@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Edge privacy helpers (SPEC §11). The redirect happens before any consent UI, so
  * we never store a raw IP: it is salted-SHA-256-hashed and truncated at the edge,
@@ -7,14 +8,17 @@
 
 /**
  * Salted, truncated, non-reversible IP hash for de-duplication/analytics only.
- * Returns null when no IP is present. 64-bit hex is ample for indie-scale dedup
- * while being infeasible to reverse to the original address.
+ * Returns null when no IP OR no salt is present — fail-closed: a missing salt must
+ * NOT silently fall back to a guessable constant (a fixed public salt makes the
+ * SHA-256 trivially reversible by precomputation). The operator must supply a
+ * high-entropy IP_HASH_SALT secret to store ip_hash at all. 64-bit hex is ample
+ * for indie-scale dedup while being infeasible to reverse to the original address.
  */
 export async function hashIp(
   ip: string | null | undefined,
-  salt = "almanac",
+  salt: string | null | undefined,
 ): Promise<string | null> {
-  if (!ip) return null;
+  if (!ip || !salt) return null;
   const data = new TextEncoder().encode(`${salt}:${ip}`);
   const digest = await crypto.subtle.digest("SHA-256", data);
   const hex = Array.from(new Uint8Array(digest))
