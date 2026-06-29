@@ -30,6 +30,7 @@ export function AppShell({
             <button
               key={item.view}
               type="button"
+              aria-current={view === item.view ? "page" : undefined}
               onClick={() => onNavigate(item.view)}
               className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors ${
                 view === item.view

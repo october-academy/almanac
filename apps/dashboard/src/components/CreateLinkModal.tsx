@@ -82,19 +82,24 @@ export function CreateLinkModal({
         className="relative w-full max-w-md rounded-xl border border-neutral-200 bg-white shadow-xl"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="create-link-title"
       >
         <header className="border-neutral-100 border-b px-5 py-4">
-          <h2 className="font-semibold text-neutral-900">Create link</h2>
+          <h2 id="create-link-title" className="font-semibold text-neutral-900">
+            Create link
+          </h2>
         </header>
         <form onSubmit={submit} className="flex flex-col gap-3 px-5 py-4">
-          {FIELDS.map((field) => (
+          {FIELDS.map((field, i) => (
             <label key={field.key} className="flex flex-col gap-1">
               <span className="text-neutral-600 text-xs">
                 {field.label}
-                {field.required && <span className="text-red-400"> *</span>}
+                {field.required && <span className="text-red-500"> *</span>}
               </span>
               <input
                 type="text"
+                // biome-ignore lint/a11y/noAutofocus: focus the first field when the modal opens
+                autoFocus={i === 0}
                 placeholder={field.placeholder}
                 value={form[field.key] ?? ""}
                 onChange={(e) =>

@@ -160,6 +160,14 @@ const qs = (params: Record<string, string | undefined>): string => {
 };
 
 export const api = {
+  /** Exchange the admin token for a session cookie (set HttpOnly by the proxy). */
+  login: (token: string) =>
+    req<{ ok: boolean }>("/session", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+  /** Cheap authenticated probe — throws ApiError(401) when no valid session. */
+  ping: () => req<LinksResponse>(`/links${qs({ range: "24h", limit: "1" })}`),
   links: (range: Range) => req<LinksResponse>(`/links${qs({ range })}`),
   createLink: (input: CreateLinkInput) =>
     req<{ shortUrl: string; shortCode: string }>("/links", {

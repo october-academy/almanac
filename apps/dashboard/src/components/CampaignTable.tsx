@@ -25,7 +25,7 @@ export function CampaignTable({
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-neutral-100 border-b text-left text-neutral-400 text-xs">
+          <tr className="border-neutral-100 border-b text-left text-neutral-500 text-xs">
             <th className="px-4 py-2 font-medium">Campaign</th>
             <th className="px-4 py-2 text-right font-medium">Clicks</th>
             <th className="px-4 py-2 text-right font-medium">Conversions</th>

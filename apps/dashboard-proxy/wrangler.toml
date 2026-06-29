@@ -14,6 +14,10 @@ run_worker_first = true
 # The Almanac edge Worker origin that serves /api/* (the shortener domain).
 EDGE_ORIGIN = "https://almanac-edge.example.workers.dev"
 
-# Secret (set via `wrangler secret put API_KEY`):
-#   API_KEY — the Almanac edge API key; injected server-side onto every /api/* call
-#             so it is NEVER shipped to the browser.
+# Secrets (set via `wrangler secret put <NAME>`):
+#   API_KEY        — the Almanac edge API key; injected server-side onto every
+#                    authenticated /api/* call so it is NEVER shipped to the browser.
+#   DASHBOARD_TOKEN — admin token gating the dashboard. Visitors exchange it at
+#                    POST /api/session for an HttpOnly session cookie. REQUIRED: when
+#                    unset the data API is fail-closed (503) — never open. (For
+#                    multi-user, also put this Worker behind Cloudflare Access.)

@@ -327,25 +327,27 @@ async function handleRedirect(
         sendClick(env, clickId, posthogProps),
         // Analytics Engine: the Tinybird-analog rolling click telemetry. Optional
         // binding — no-op when unbound. PII (clickId/ip/gclid) stays out (SPEC §11).
-        Promise.resolve(
-          env.CLICK_AE
-            ? writeClickDataPoint(env.CLICK_AE, {
-                shortCode,
-                country,
-                deviceType: device.deviceType,
-                browser: device.browser,
-                os: device.os,
-                referrer: referrerHost,
-                dest: destHost,
-                utmSource: inbound("utm_source"),
-                utmMedium: inbound("utm_medium"),
-                utmCampaign: inbound("utm_campaign"),
-                utmContent: inbound("utm_content"),
-                utmTerm: inbound("utm_term"),
-                surface: "web",
-              })
-            : undefined,
-        ),
+        // Wrapped in an async boundary so a synchronous throw becomes a rejection
+        // captured by allSettled (reported under the ae_write_data_point op).
+        (async () => {
+          if (env.CLICK_AE) {
+            writeClickDataPoint(env.CLICK_AE, {
+              shortCode,
+              country,
+              deviceType: device.deviceType,
+              browser: device.browser,
+              os: device.os,
+              referrer: referrerHost,
+              dest: destHost,
+              utmSource: inbound("utm_source"),
+              utmMedium: inbound("utm_medium"),
+              utmCampaign: inbound("utm_campaign"),
+              utmContent: inbound("utm_content"),
+              utmTerm: inbound("utm_term"),
+              surface: "web",
+            });
+          }
+        })(),
       ]);
       const ops = [
         "d1_click_insert",

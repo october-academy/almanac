@@ -33,7 +33,7 @@ export function BarList({
               </span>
             </div>
             <div className="z-10 flex items-center gap-2 pl-2 text-sm tabular-nums">
-              <span className="text-neutral-400 text-xs opacity-0 transition-opacity group-hover:opacity-100">
+              <span className="text-neutral-500 text-xs opacity-0 transition-opacity group-hover:opacity-100">
                 {percentFormat(item.share)}
               </span>
               <span className="font-medium text-neutral-800">

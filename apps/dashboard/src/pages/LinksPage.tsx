@@ -37,6 +37,7 @@ export function LinksPage(): React.JSX.Element {
 
       <input
         type="search"
+        aria-label="Search links"
         placeholder="Search links…"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
@@ -49,7 +50,21 @@ export function LinksPage(): React.JSX.Element {
             <LinksTable
               links={filterLinks(data.links, search)}
               onDelete={(code) => {
-                api.deleteLink(code).then(reload);
+                if (
+                  !window.confirm(
+                    `Delete /${code}? Existing clicks stay in the ledger, but the link stops resolving. This cannot be undone.`,
+                  )
+                ) {
+                  return;
+                }
+                api
+                  .deleteLink(code)
+                  .then(reload)
+                  .catch(() => {
+                    window.alert(
+                      `Could not delete /${code}. Please try again.`,
+                    );
+                  });
               }}
             />
           )}

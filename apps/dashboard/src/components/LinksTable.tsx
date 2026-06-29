@@ -48,7 +48,7 @@ export function LinksTable({
                 </a>
                 <CopyButton value={link.short_url} />
               </div>
-              <div className="truncate text-neutral-400 text-xs">
+              <div className="truncate text-neutral-500 text-xs">
                 {link.target_url}
               </div>
             </div>
@@ -62,14 +62,15 @@ export function LinksTable({
               </div>
               <div className="text-neutral-400 text-xs">clicks</div>
             </div>
-            <div className="hidden w-24 text-right text-neutral-400 text-xs md:block">
+            <div className="hidden w-24 text-right text-neutral-500 text-xs md:block">
               {dateFormat(link.created_at)}
             </div>
             <button
               type="button"
               onClick={() => onDelete(link.short_code)}
-              className="rounded-md px-2 py-1 text-neutral-300 text-xs hover:bg-red-50 hover:text-red-500"
-              title="Delete link"
+              className="rounded-md px-2 py-1 text-neutral-400 text-xs hover:bg-red-50 hover:text-red-500"
+              title={`Delete /${link.short_code}`}
+              aria-label={`Delete link /${link.short_code}`}
             >
               ✕
             </button>

@@ -91,7 +91,7 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
       <p className="font-medium text-neutral-500 text-sm">{title}</p>
-      {hint && <p className="mt-1 text-neutral-400 text-xs">{hint}</p>}
+      {hint && <p className="mt-1 text-neutral-500 text-xs">{hint}</p>}
     </div>
   );
 }

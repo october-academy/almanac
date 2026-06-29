@@ -433,13 +433,38 @@ async function d1Breakdown(
   if (!col) return [];
   const sinceMs = nowMs - RANGES[range].ms;
   const scFilter = shortCode ? " AND short_code = ?" : "";
+  const binds = shortCode ? [sinceMs, shortCode] : [sinceMs];
+
+  // `dest` is stored as the full target_url in D1, but the AE path groups by host
+  // (blob7 = destination host). Collapse URLs → host in JS so both backends return
+  // the same host-granular labels (and the favicon lookups resolve).
+  if (dimension === "dest") {
+    const { results } = await db
+      .prepare(
+        "SELECT target_url AS url, COUNT(*) AS clicks FROM clicks " +
+          `WHERE created_at >= ? AND target_url IS NOT NULL AND target_url != ''${scFilter} ` +
+          "GROUP BY url",
+      )
+      .bind(...binds)
+      .all<{ url: string; clicks: number }>();
+    const byHost = new Map<string, number>();
+    for (const r of results) {
+      const host = hostOf(r.url) ?? r.url;
+      byHost.set(host, (byHost.get(host) ?? 0) + num(r.clicks));
+    }
+    return [...byHost.entries()]
+      .map(([label, clicks]) => ({ label, clicks }))
+      .sort((a, b) => b.clicks - a.clicks)
+      .slice(0, limit);
+  }
+
   const stmt = db
     .prepare(
       `SELECT ${col} AS label, COUNT(*) AS clicks FROM clicks ` +
         `WHERE created_at >= ? AND ${col} IS NOT NULL AND ${col} != ''${scFilter} ` +
         `GROUP BY label ORDER BY clicks DESC LIMIT ${limit}`,
     )
-    .bind(...(shortCode ? [sinceMs, shortCode] : [sinceMs]));
+    .bind(...binds);
   const { results } = await stmt.all<{ label: string; clicks: number }>();
   return results.map((r) => ({
     label: String(r.label),
