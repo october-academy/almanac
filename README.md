@@ -31,7 +31,9 @@ ad/link ──▶ go.example.com/{code} ──302──▶ landing?almanac_cid=�
 ```
 almanac/  (Turborepo + bun)
   apps/edge        @almanac/edge  — Cloudflare Worker: redirect, click_id, D1 ledger,
-                                    PostHog, payment connectors (Polar), First-Harvest receipt
+                                    PostHog, payment connectors, receipt, stats API
+  apps/dashboard   @almanac/dashboard — Dub-benchmarked links + analytics SPA (Vite/React)
+  apps/dashboard-proxy               — serves the SPA + injects the API key server-side
   packages/core    @almanac/core  — event taxonomy + click_id + D1 schema (SSOT)
   packages/web     @almanac/web   — posthog-js wrapper SDK (the browser half of the spine)
   examples/        minimal-signup — proves a click merges into the signed-up user
@@ -40,7 +42,7 @@ almanac/  (Turborepo + bun)
   almanac-android/ Gradle          — Play Install Referrer → click_id (wraps posthog-android)
 ```
 
-- **Storage:** Cloudflare **D1** (the ledger, source of truth) + **KV** (hot redirect cache).
+- **Storage:** Cloudflare **D1** (the ledger, source of truth) + **KV** (hot redirect cache) + **Analytics Engine** (rolling click telemetry — the Tinybird analog, queried for the dashboard; optional, with a D1 fallback).
 - **Identity + analytics:** **PostHog** (`$identify` + funnels). Bring your own — Cloud Free or self-host.
 - **No** Supabase, no Tinybird/Redis, no third-party MMP. The bundled Worker has **zero third-party runtime dependencies**.
 
@@ -119,16 +121,44 @@ curl https://<your-worker>/api/receipt/<click_id> -H "x-api-key: $API_KEY"
 
 Deploy your own without the monorepo via the self-contained `templates/cloudflare-worker/`.
 
+## Dashboard (Dub-benchmarked)
+
+`apps/dashboard` is a lightweight Vite + React SPA that benchmarks Dub's analytics UX:
+
+- **Links** — inventory + per-link click totals, search, create-link modal.
+- **Analytics** — clicks-over-time area chart + breakdown bar-lists (countries, devices/browsers/OS, referrers, UTM, destinations) with a 24h/7d/30d/90d range picker.
+- **Conversions** — Almanac's differentiator Dub has no equivalent for: per-campaign revenue + attribution rate, and a First-Harvest receipt drill-down. Funnels link out to PostHog.
+
+The analytics are powered by **Cloudflare Analytics Engine** — the Tinybird analog,
+but native to Cloudflare (one binding, queried via the SQL API server-side). No extra
+service: it's a third fire-and-forget `writeDataPoint()` in the redirect path. When
+unconfigured, the stats endpoints **fall back to a D1 `GROUP BY`**, so the dashboard
+works with zero extra setup. Read endpoints (all API-key gated):
+
+```
+GET /api/links?range=30d                       # link inventory + click totals
+GET /api/stats/timeseries?range=7d&interval=day
+GET /api/stats/breakdown?dimension=country&range=7d
+GET /api/campaigns                             # per-campaign revenue + attribution
+GET /api/receipt/{click_id|user_id}            # First-Harvest receipt
+```
+
+`apps/dashboard-proxy` (Cloudflare Workers Static Assets) serves the built SPA and
+injects the API key on same-origin `/api/*` calls — **the key never reaches the
+browser**. Deploy: `bun --filter @almanac/dashboard build` then `wrangler deploy` the
+proxy (set `EDGE_ORIGIN` + the `API_KEY` secret).
+
 ## Develop
 
 ```bash
 bun install
-bun test          # 127 unit + e2e tests across all TS packages
-bun run typecheck # all workspaces
+bun test          # 143 unit + e2e tests across all TS packages
+bun run typecheck # all workspaces (incl. the dashboard SPA + proxy)
 bun run lint      # biome
 bun run check:licenses  # MIT-gate (no AGPL runtime dep)
 bun run check:template  # almanac-worker-template stays in sync with source
 bun run verify    # all of the above
+bun --filter @almanac/dashboard build  # the dashboard SPA → dist/
 
 cd almanac-swift && swift test     # 25 tests (recovery + $identify + SKAN + facade)
 cd almanac-android && ./gradlew test  # JVM unit tests (needs the Android toolchain)

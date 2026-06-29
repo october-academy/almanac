@@ -45,17 +45,28 @@ A Cloudflare Worker that turns PostHog into a deterministic, login-based indie M
 
 ```
 Monorepo `almanac` (Turborepo):
-  apps/edge          @almanac/edge  — Cloudflare Worker (Trailhead)
-  packages/core      @almanac/core  — event taxonomy + click_id + D1 schema (SSOT)
-  packages/web       @almanac/web   — posthog-js wrapper SDK (Marker)
+  apps/edge            @almanac/edge      — Cloudflare Worker (Trailhead): redirect, ledger, connectors, stats API
+  apps/dashboard       @almanac/dashboard — Dub-benchmarked links + analytics SPA (Vite/React, hand-rolled SVG charts)
+  apps/dashboard-proxy                    — Workers Static Assets host; injects the API key server-side
+  packages/core        @almanac/core      — event taxonomy + click_id + D1 schema (SSOT)
+  packages/web         @almanac/web       — posthog-js wrapper SDK (Marker)
 Satellites (CI-exported / separate repo):
   almanac-worker-template  — Cloudflare Deploy Button (MIT, self-contained)
   almanac-swift            — SwiftPM, wraps posthog-ios (macOS + iOS)
-  almanac-android          — wraps posthog-android (later)
+  almanac-android          — wraps posthog-android
 
-Cloudflare:  Worker (edge) + D1 (Ledger, source of truth) + KV (hot redirect cache) + Analytics Engine (optional rolling click telemetry)
+Cloudflare:  Worker (edge) + D1 (Ledger, source of truth) + KV (hot redirect cache) + Analytics Engine (rolling click telemetry — Tinybird analog, queried for the dashboard; optional, D1 fallback)
 PostHog:     events ($capture) + identity ($identify) + funnels/dashboard (BYO: Cloud Free or self-host)
 ```
+
+**Dashboard analytics (Dub-benchmarked, Cloudflare-native).** Almanac fires a third
+fire-and-forget `writeDataPoint()` per click into Analytics Engine (Tinybird's role
+in Dub, but native to Cloudflare — no extra service). The Worker exposes read APIs
+(`/api/stats/timeseries`, `/api/stats/breakdown`, `/api/links`, `/api/campaigns`,
+`/api/receipt`) queried over the AE SQL API (`SUM(_sample_interval)`, never `COUNT`)
+with a **D1 `GROUP BY` fallback** so the dashboard works zero-config. The SPA never
+holds the API key — `apps/dashboard-proxy` injects it server-side. Funnels/retention
+stay in PostHog (Almanac feeds PostHog, it does not rebuild it — §2).
 
 ## 5. Core mechanism — `click_id` + login-based stitching (VERIFIED)
 
