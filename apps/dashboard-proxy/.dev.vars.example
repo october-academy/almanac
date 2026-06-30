@@ -1,0 +1,15 @@
+# Copy to .dev.vars for `wrangler dev` (gitignored). Local-only dev config + secrets.
+# Values here override wrangler.toml [vars] during local dev.
+
+# The Almanac edge Worker that serves /api/*. In local dev this is the edge running
+# under `wrangler dev` (apps/edge, :8787) — NOT the production [vars].EDGE_ORIGIN.
+EDGE_ORIGIN=http://localhost:8787
+
+# Edge API key injected server-side onto every authenticated /api/* call. MUST match
+# the edge's API_KEY (apps/edge/.dev.vars) or the edge rejects the proxied request.
+API_KEY=dev-local-api-key-change-me
+
+# Admin token gating the dashboard. A visitor exchanges it at POST /api/session for an
+# HttpOnly session cookie; only then is the edge key injected. REQUIRED — when unset
+# the data API is fail-closed (503), never open.
+DASHBOARD_TOKEN=dev-local-dashboard-token-change-me

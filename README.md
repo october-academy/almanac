@@ -155,7 +155,34 @@ GET /api/receipt/{click_id|user_id}            # First-Harvest receipt
 `apps/dashboard-proxy` (Cloudflare Workers Static Assets) serves the built SPA and
 injects the API key on same-origin `/api/*` calls — **the key never reaches the
 browser**. Deploy: `bun --filter @almanac/dashboard build` then `wrangler deploy` the
-proxy (set `EDGE_ORIGIN` + the `API_KEY` secret).
+proxy (set `EDGE_ORIGIN`, and the `API_KEY` + `DASHBOARD_TOKEN` secrets — see
+[Dashboard auth](#dashboard-auth-dashboard_token) below).
+
+### Dashboard auth (`DASHBOARD_TOKEN`)
+
+`DASHBOARD_TOKEN` is the dashboard's admin login. The proxy injects the trusted edge
+`API_KEY` server-side, so an open proxy would be a confused deputy — anyone could read
+the whole ledger. `/api/*` is therefore gated: a visitor exchanges the token at
+`POST /api/session` for an HttpOnly session cookie (12 h), and only then is the edge key
+injected and the request forwarded. **When `DASHBOARD_TOKEN` is unset the data API is
+fail-closed (503), never open.** It is independent of `API_KEY` (the proxy→edge machine
+key, which never reaches the browser) — the two are separate values.
+
+**Dev** — seeded into `apps/dashboard-proxy/.dev.vars` by the `cp` in
+[Local full stack](#local-full-stack) (`DASHBOARD_TOKEN=dev-local-dashboard-token-change-me`).
+Open `http://localhost:5173` and log in with that value. Editing `.dev.vars` needs a
+`bun run dev` restart — wrangler reads it only at startup.
+
+**Production** — set it as an encrypted Worker **secret** (never `[vars]`/`wrangler.toml`,
+which is plaintext config), with a long, random value:
+
+```bash
+(cd apps/dashboard-proxy && bunx wrangler secret put DASHBOARD_TOKEN)   # paste a long random string
+```
+
+One token = one shared admin password — fine for a solo operator. For multiple users with
+per-person, revocable access, additionally front the proxy with **Cloudflare Access**
+(Zero Trust) instead of sharing the token.
 
 ## Use Almanac as a backend (the contract)
 
@@ -181,6 +208,28 @@ bun --filter @almanac/dashboard build  # the dashboard SPA → dist/
 
 cd almanac-swift && swift test     # 25 tests (recovery + $identify + SKAN + facade)
 cd almanac-android && ./gradlew test  # JVM unit tests (needs the Android toolchain)
+```
+
+### Local full stack
+
+`bun run dev` (turbo) starts all three TS dev servers at once, on pinned ports
+(`[dev]` block in each `wrangler.toml`) so they never collide:
+
+| Server                 | Port   | Role                                                   |
+| ---------------------- | ------ | ------------------------------------------------------ |
+| `@almanac/dashboard`   | `5173` | Vite SPA (HMR). Forwards `/api/*` → the proxy.         |
+| `@almanac/dashboard-proxy` | `8788` | Admin session + injects the edge `API_KEY` server-side. |
+| `@almanac/edge`        | `8787` | The edge Worker (redirects, ledger, `/api/*`).         |
+
+The request chain mirrors production: browser → Vite (`/api` proxy) → dashboard-proxy
+(auth + key injection) → edge. To wire it up, copy the dev-vars templates (gitignored)
+and keep the two `API_KEY`s identical so the proxy can authenticate to the edge:
+
+```bash
+cp apps/edge/.dev.vars.example apps/edge/.dev.vars
+cp apps/dashboard-proxy/.dev.vars.example apps/dashboard-proxy/.dev.vars   # already points EDGE_ORIGIN → :8787
+# (first run only) seed the local D1:
+(cd apps/edge && bunx wrangler d1 migrations apply almanac --local)
 ```
 
 ## Roadmap

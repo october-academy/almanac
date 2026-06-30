@@ -2,6 +2,13 @@ name = "almanac-dashboard"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
+# Local dev ports. Distinct from apps/edge (8787 / 9229) so both Workers can run
+# `wrangler dev` in parallel under turbo without an "Address already in use"
+# collision on the default HTTP / V8 inspector ports.
+[dev]
+port = 8788
+inspector_port = 9230
+
 # Serve the built SPA (apps/dashboard) and run the Worker first so /api/* can be
 # proxied with the API key injected before static-asset/SPA-fallback handling.
 [assets]

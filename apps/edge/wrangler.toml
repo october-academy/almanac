@@ -2,6 +2,13 @@ name = "almanac-edge"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
+# Local dev ports. Pinned so `wrangler dev` for edge + dashboard-proxy can run in
+# parallel (turbo) without colliding on the default HTTP (8787) / V8 inspector
+# (9229) ports. dashboard-proxy uses 8788 / 9230.
+[dev]
+port = 8787
+inspector_port = 9229
+
 # D1 Ledger — source of truth (clicks, links, identities, conversions, handoff, consent).
 # Run `wrangler d1 create almanac` and paste the id below; migrations live in @almanac/core.
 [[d1_databases]]
