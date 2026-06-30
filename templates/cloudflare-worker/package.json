@@ -7,13 +7,26 @@
   "license": "MIT",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "db:migrate": "wrangler d1 migrations apply almanac --remote",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply DB --remote",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250101.0",
     "typescript": "^5.7.0",
     "wrangler": "^4.0.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "POSTHOG_API_KEY": {
+        "description": "PostHog project API key (phc_…). Enables the personless click event + logs; omit and click ingestion is skipped."
+      },
+      "API_KEY": {
+        "description": "Bearer / x-api-key gating link CRUD and receipt/campaign reads. Use a long, random value."
+      },
+      "IP_HASH_SALT": {
+        "description": "High-entropy salt for privacy-preserving IP hashing — generate with `openssl rand -hex 32`. Unset = ip_hash stored as null (fail-closed)."
+      }
+    }
   }
 }

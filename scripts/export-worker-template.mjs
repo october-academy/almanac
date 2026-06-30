@@ -107,14 +107,38 @@ function planStaticFiles() {
         license: "MIT",
         scripts: {
           dev: "wrangler dev",
-          deploy: "wrangler deploy",
-          "db:migrate": "wrangler d1 migrations apply almanac --remote",
+          // The Deploy to Cloudflare button does NOT auto-apply D1 migrations: it
+          // provisions + binds the database but leaves it empty. Chain the migration
+          // into `deploy` (run by Workers Builds on every push) so the schema exists
+          // before the Worker serves traffic. `DB` is the binding (stable even if the
+          // button renames the database); `migrations apply` is idempotent on re-push.
+          deploy: "wrangler d1 migrations apply DB --remote && wrangler deploy",
+          "db:migrate": "wrangler d1 migrations apply DB --remote",
           typecheck: "tsc --noEmit",
         },
         devDependencies: {
           "@cloudflare/workers-types": "^4.20250101.0",
           typescript: "^5.7.0",
           wrangler: "^4.0.0",
+        },
+        // Descriptions surfaced in the Deploy button's secret-entry UI. The secret
+        // NAMES come from .dev.vars.example (POSTHOG_API_KEY, API_KEY, IP_HASH_SALT);
+        // these strings just explain each and how to generate a safe value.
+        cloudflare: {
+          bindings: {
+            POSTHOG_API_KEY: {
+              description:
+                "PostHog project API key (phc_…). Enables the personless click event + logs; omit and click ingestion is skipped.",
+            },
+            API_KEY: {
+              description:
+                "Bearer / x-api-key gating link CRUD and receipt/campaign reads. Use a long, random value.",
+            },
+            IP_HASH_SALT: {
+              description:
+                "High-entropy salt for privacy-preserving IP hashing — generate with `openssl rand -hex 32`. Unset = ip_hash stored as null (fail-closed).",
+            },
+          },
         },
       },
       null,
@@ -143,6 +167,9 @@ id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
 # Analytics Engine — rolling click telemetry (the Tinybird analog). Optional:
 # redirects + the D1 fallback work without it; the dashboard stats endpoints use it.
+# Deploy-button note: AE datasets are created on first write (nothing to provision),
+# so \`wrangler deploy\` ships this binding as-is. If the one-click flow ever rejects an
+# unrecognized binding, delete this block — stats fall back to a D1 GROUP BY.
 [[analytics_engine_datasets]]
 binding = "CLICK_AE"
 dataset = "almanac_clicks"

@@ -17,6 +17,9 @@ id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
 # Analytics Engine — rolling click telemetry (the Tinybird analog). Optional:
 # redirects + the D1 fallback work without it; the dashboard stats endpoints use it.
+# Deploy-button note: AE datasets are created on first write (nothing to provision),
+# so `wrangler deploy` ships this binding as-is. If the one-click flow ever rejects an
+# unrecognized binding, delete this block — stats fall back to a D1 GROUP BY.
 [[analytics_engine_datasets]]
 binding = "CLICK_AE"
 dataset = "almanac_clicks"
