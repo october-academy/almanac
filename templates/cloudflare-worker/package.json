@@ -19,13 +19,13 @@
   "cloudflare": {
     "bindings": {
       "POSTHOG_API_KEY": {
-        "description": "PostHog project API key (phc_…). Enables the personless click event + logs; omit and click ingestion is skipped."
+        "description": "Optional. Your PostHog project key (starts with phc_, found in PostHog → Settings → Project). Turns on click + funnel analytics. Leave blank to deploy now and add it later."
       },
       "API_KEY": {
-        "description": "Bearer / x-api-key gating link CRUD and receipt/campaign reads. Use a long, random value."
+        "description": "Required to create/manage links and open the dashboard (plain redirects work without it). Make up a long random secret — e.g. run: openssl rand -hex 32 — and keep it private."
       },
       "IP_HASH_SALT": {
-        "description": "High-entropy salt for privacy-preserving IP hashing — generate with `openssl rand -hex 32`. Unset = ip_hash stored as null (fail-closed)."
+        "description": "Optional but recommended. A random salt so saved visitor-IP hashes can't be reversed. Generate one: openssl rand -hex 32. Leave blank to not store IP hashes."
       }
     }
   }

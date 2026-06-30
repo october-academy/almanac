@@ -3,7 +3,8 @@
 # PostHog project API key (phc_...). Without it, click events + logs are skipped.
 POSTHOG_API_KEY=phc_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
-# Auth for link CRUD endpoints (POST/PUT/DELETE /api/links). Use a long random value.
+# Auth for link CRUD + dashboard/stats reads (redirects work without it). Use a long
+# random value — generate one with `openssl rand -hex 32`.
 API_KEY=dev-local-api-key-change-me
 
 # Optional: accept a previous key during rotation.
